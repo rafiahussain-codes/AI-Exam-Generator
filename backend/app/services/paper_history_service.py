@@ -9,8 +9,11 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
-from app.services.exceptions import NotFoundError, ValidationError
-from app.services.paper_validation_service import evaluate_paper_content
+from app.services.exceptions import ApiError, NotFoundError, ValidationError
+from app.services.paper_validation_service import (
+    compute_export_readiness,
+    evaluate_paper_content,
+)
 from app.services.subject_config_service import get_subject_configuration
 
 SUPPORTED_PAPER_STATUSES: tuple[str, ...] = (
@@ -21,11 +24,15 @@ SUPPORTED_PAPER_STATUSES: tuple[str, ...] = (
 SUPPORTED_CHANGE_SOURCES: tuple[str, ...] = (
     "ai_generation",
     "manual_edit",
+    "question_added",
+    "question_deleted",
     "ai_regeneration",
     "revision_restore",
 )
 CLIENT_WRITABLE_CHANGE_SOURCES: tuple[str, ...] = (
     "manual_edit",
+    "question_added",
+    "question_deleted",
     "ai_regeneration",
 )
 
@@ -638,10 +645,145 @@ def get_paper_revision(
     return _serialize_revision_row(row, include_content=True)
 
 
+def compare_paper_revisions(
+    conn: sqlite3.Connection,
+    paper_id: int,
+    from_revision: int,
+    to_revision: int,
+) -> dict[str, Any]:
+    """Compare two historical revisions deterministically by stable question_id."""
+    paper_id = _validate_positive_int(paper_id, "paper_id")
+    from_rev_num = _validate_positive_int(from_revision, "from")
+    to_rev_num = _validate_positive_int(to_revision, "to")
+
+    from_rev = get_paper_revision(conn, paper_id, from_rev_num)
+    to_rev = get_paper_revision(conn, paper_id, to_rev_num)
+
+    from_paper = from_rev["paper"] or {}
+    to_paper = to_rev["paper"] or {}
+    from_qs = [q for q in (from_paper.get("questions") or []) if isinstance(q, Mapping)]
+    to_qs = [q for q in (to_paper.get("questions") or []) if isinstance(q, Mapping)]
+
+    from_by_id = {str(q.get("question_id") or ""): q for q in from_qs if q.get("question_id")}
+    to_by_id = {str(q.get("question_id") or ""): q for q in to_qs if q.get("question_id")}
+
+    ak_from = {
+        str(a.get("question_id") or ""): a
+        for a in (from_rev.get("answer_key") or [])
+        if isinstance(a, Mapping) and a.get("question_id")
+    }
+    ak_to = {
+        str(a.get("question_id") or ""): a
+        for a in (to_rev.get("answer_key") or [])
+        if isinstance(a, Mapping) and a.get("question_id")
+    }
+
+    added_questions = [to_by_id[qid] for qid in to_by_id if qid not in from_by_id]
+    deleted_questions = [from_by_id[qid] for qid in from_by_id if qid not in to_by_id]
+
+    modified_questions: list[dict[str, Any]] = []
+    changed_marks: list[dict[str, Any]] = []
+    reordered_questions: list[dict[str, Any]] = []
+
+    compare_fields = (
+        "question_text",
+        "question_type",
+        "marks",
+        "difficulty_level",
+        "options",
+        "subquestions",
+        "section_id",
+        "chapter",
+        "topic",
+    )
+
+    for qid, old_q in from_by_id.items():
+        if qid not in to_by_id:
+            continue
+        new_q = to_by_id[qid]
+        diffs: dict[str, dict[str, Any]] = {}
+        for field in compare_fields:
+            if old_q.get(field) != new_q.get(field):
+                diffs[field] = {"from": old_q.get(field), "to": new_q.get(field)}
+        if diffs:
+            modified_questions.append(
+                {
+                    "question_id": qid,
+                    "from_number": old_q.get("question_number"),
+                    "to_number": new_q.get("question_number"),
+                    "changes": diffs,
+                }
+            )
+        if old_q.get("marks") != new_q.get("marks"):
+            changed_marks.append(
+                {
+                    "question_id": qid,
+                    "from_marks": old_q.get("marks"),
+                    "to_marks": new_q.get("marks"),
+                }
+            )
+        if old_q.get("question_number") != new_q.get("question_number"):
+            reordered_questions.append(
+                {
+                    "question_id": qid,
+                    "from_number": old_q.get("question_number"),
+                    "to_number": new_q.get("question_number"),
+                }
+            )
+
+    changed_answer_keys: list[dict[str, Any]] = []
+    all_ak_qids = list(dict.fromkeys([*ak_from.keys(), *ak_to.keys()]))
+    for qid in all_ak_qids:
+        old_ak = ak_from.get(qid)
+        new_ak = ak_to.get(qid)
+        old_ans = old_ak.get("correct_answer") if old_ak else None
+        new_ans = new_ak.get("correct_answer") if new_ak else None
+        old_subs = old_ak.get("subquestion_answers") if old_ak else []
+        new_subs = new_ak.get("subquestion_answers") if new_ak else []
+        if old_ans != new_ans or (old_subs or []) != (new_subs or []):
+            changed_answer_keys.append(
+                {
+                    "question_id": qid,
+                    "from_answer": old_ans,
+                    "to_answer": new_ans,
+                    "from_subquestion_answers": old_subs or [],
+                    "to_subquestion_answers": new_subs or [],
+                }
+            )
+
+    return {
+        "paper_id": paper_id,
+        "from_revision": from_rev_num,
+        "to_revision": to_rev_num,
+        "title_changed": from_paper.get("examination_title") != to_paper.get("examination_title"),
+        "from_title": from_paper.get("examination_title"),
+        "to_title": to_paper.get("examination_title"),
+        "total_marks_from": from_paper.get("total_marks"),
+        "total_marks_to": to_paper.get("total_marks"),
+        "added_questions": added_questions,
+        "deleted_questions": deleted_questions,
+        "modified_questions": modified_questions,
+        "changed_marks": changed_marks,
+        "changed_answer_keys": changed_answer_keys,
+        "reordered_questions": reordered_questions,
+        "summary": {
+            "added": len(added_questions),
+            "deleted": len(deleted_questions),
+            "modified": len(modified_questions),
+            "marks_changed": len(changed_marks),
+            "answer_keys_changed": len(changed_answer_keys),
+            "reordered": len(reordered_questions),
+        },
+    }
+
+
 def create_paper_revision(
     conn: sqlite3.Connection,
     paper_id: int,
     payload: Mapping[str, Any],
+    *,
+    expected_revision_number: int | None = None,
+    modified_question_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Append a new sequential revision and advance current_revision_number safely.
 
@@ -651,6 +793,15 @@ def create_paper_revision(
     paper_id = _validate_positive_int(paper_id, "paper_id")
     if not isinstance(payload, Mapping):
         raise ValidationError("Request body must be a JSON object.")
+
+    if expected_revision_number is None and payload.get("expected_revision_number") is not None:
+        expected_revision_number = _validate_positive_int(
+            payload["expected_revision_number"], "expected_revision_number"
+        )
+    elif expected_revision_number is not None:
+        expected_revision_number = _validate_positive_int(
+            expected_revision_number, "expected_revision_number"
+        )
 
     if "paper" not in payload:
         raise ValidationError(
@@ -709,13 +860,25 @@ def create_paper_revision(
         if paper_row is None:
             raise NotFoundError(f"Generated paper with id {paper_id} was not found.")
 
+        current_rev = int(paper_row["current_revision_number"])
+        if expected_revision_number is not None and current_rev != expected_revision_number:
+            raise ApiError(
+                f"Paper was modified concurrently (expected revision {expected_revision_number}, current is {current_rev}). Refresh before saving.",
+                status_code=409,
+                error="Stale Revision Conflict",
+                details={
+                    "expected_revision_number": expected_revision_number,
+                    "current_revision_number": current_rev,
+                },
+            )
+
         cur_rev_row = conn.execute(
             """
             SELECT answer_key_json, blueprint_json, validation_report_json, acknowledged_warning_ids_json
             FROM paper_revisions
             WHERE paper_id = ? AND revision_number = ?;
             """,
-            (paper_id, int(paper_row["current_revision_number"])),
+            (paper_id, current_rev),
         ).fetchone()
 
         max_rev_row = conn.execute(
@@ -736,13 +899,12 @@ def create_paper_revision(
             bp_obj = _validate_optional_json_object(payload.get("blueprint"), "blueprint")
             blueprint_str = json.dumps(bp_obj) if bp_obj is not None else None
 
-        ack_str = (
-            json.dumps(clean_warning_ids)
+        prior_acks = (
+            clean_warning_ids
             if clean_warning_ids is not None
-            else (
-                cur_rev_row["acknowledged_warning_ids_json"]
-                if cur_rev_row
-                else "[]"
+            else _safe_json_loads(
+                cur_rev_row["acknowledged_warning_ids_json"] if cur_rev_row else "[]",
+                [],
             )
         )
 
@@ -763,6 +925,7 @@ def create_paper_revision(
             except NotFoundError:
                 subject_cfg = None
 
+        # Run validation first; selectively carry forward acknowledgements only for untouched questions
         recalc_report, readiness = evaluate_paper_content(
             clean_paper,
             _safe_json_loads(ans_str, []),
@@ -771,8 +934,35 @@ def create_paper_revision(
             blueprint=_safe_json_loads(blueprint_str, None),
             subject_config=subject_cfg,
             paper_meta={**dict(paper_row), "title": final_title, "total_marks": final_marks},
-            acknowledged_warning_ids=_safe_json_loads(ack_str, []),
+            acknowledged_warning_ids=prior_acks if not modified_question_ids else [],
         )
+        if modified_question_ids and clean_warning_ids is None and prior_acks:
+            mod_set = {str(q).strip() for q in modified_question_ids if str(q).strip()}
+            prior_set = {str(a) for a in prior_acks}
+            kept_acks: list[str] = []
+            for iss in recalc_report.get("issues") or []:
+                iid = str(iss.get("issue_id") or "")
+                affected = [str(q) for q in (iss.get("affected_question_ids") or []) if str(q).strip()]
+                if (
+                    iss.get("severity") == "warning"
+                    and iid in prior_set
+                    and affected
+                    and not (set(affected) & mod_set)
+                ):
+                    kept_acks.append(iid)
+            final_acks = list(dict.fromkeys(kept_acks))
+            readiness = compute_export_readiness(
+                recalc_report.get("issues") or [],
+                final_acks,
+            )
+            recalc_report["status"] = readiness["report_status"]
+            recalc_report["export_ready"] = readiness["is_export_ready"]
+            recalc_report["summary"] = readiness["summary"]
+            recalc_report["acknowledged_warning_ids"] = final_acks
+        else:
+            final_acks = list(prior_acks)
+
+        ack_str = json.dumps(final_acks)
         validation_str = json.dumps(recalc_report)
 
         conn.execute(

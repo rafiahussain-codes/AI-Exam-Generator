@@ -48,6 +48,22 @@
             `/api/papers/${encodeURIComponent(id)}/revisions/${encodeURIComponent(rev)}`,
         paperRestoreRevision: (id, rev) =>
             `/api/papers/${encodeURIComponent(id)}/restore/${encodeURIComponent(rev)}`,
+        paperCompareRevisions: (id, fromRev, toRev) =>
+            `/api/papers/${encodeURIComponent(id)}/revisions/compare?from=${encodeURIComponent(fromRev)}&to=${encodeURIComponent(toRev)}`,
+        paperStructure: (id) => `/api/papers/${encodeURIComponent(id)}/structure`,
+        paperValidate: (id) => `/api/papers/${encodeURIComponent(id)}/validate`,
+        paperValidation: (id) => `/api/papers/${encodeURIComponent(id)}/validation`,
+        paperAcknowledgeWarnings: (id) =>
+            `/api/papers/${encodeURIComponent(id)}/validation/acknowledge`,
+        paperQuestions: (id) => `/api/papers/${encodeURIComponent(id)}/questions`,
+        paperQuestionById: (id, qid) =>
+            `/api/papers/${encodeURIComponent(id)}/questions/${encodeURIComponent(qid)}`,
+        paperQuestionRegenerate: (id, qid) =>
+            `/api/papers/${encodeURIComponent(id)}/questions/${encodeURIComponent(qid)}/regenerate`,
+        paperProposalAccept: (id, uid) =>
+            `/api/papers/${encodeURIComponent(id)}/proposals/${encodeURIComponent(uid)}/accept`,
+        paperProposalReject: (id, uid) =>
+            `/api/papers/${encodeURIComponent(id)}/proposals/${encodeURIComponent(uid)}/reject`,
     };
 
     class ApiClientError extends Error {
@@ -321,6 +337,61 @@
             requestJson(ENDPOINTS.paperRestoreRevision(id, rev), {
                 method: "POST",
                 body: data,
+            }),
+        comparePaperRevisions: (id, fromRev, toRev) =>
+            requestJson(ENDPOINTS.paperCompareRevisions(id, fromRev, toRev)),
+        updatePaperStructure: (id, data) =>
+            requestJson(ENDPOINTS.paperStructure(id), { method: "PATCH", body: data }),
+        validatePaper: (id, data = {}) =>
+            requestJson(ENDPOINTS.paperValidate(id), {
+                method: "POST",
+                body: data,
+                timeoutMs: EXAM_GENERATION_TIMEOUT_MS,
+            }),
+        getPaperValidation: (id, rev = null) =>
+            requestJson(
+                rev !== null
+                    ? `${ENDPOINTS.paperValidation(id)}?revision_number=${encodeURIComponent(rev)}`
+                    : ENDPOINTS.paperValidation(id)
+            ),
+        acknowledgePaperWarnings: (id, issueIds, revisionNumber = null) =>
+            requestJson(ENDPOINTS.paperAcknowledgeWarnings(id), {
+                method: "POST",
+                body: {
+                    issue_ids: issueIds,
+                    ...(revisionNumber !== null ? { revision_number: revisionNumber } : {}),
+                },
+            }),
+        editPaperQuestion: (id, qid, data) =>
+            requestJson(ENDPOINTS.paperQuestionById(id, qid), {
+                method: "PATCH",
+                body: data,
+            }),
+        addPaperQuestion: (id, data) =>
+            requestJson(ENDPOINTS.paperQuestions(id), {
+                method: "POST",
+                body: data,
+            }),
+        deletePaperQuestion: (id, qid, data = {}) =>
+            requestJson(ENDPOINTS.paperQuestionById(id, qid), {
+                method: "DELETE",
+                body: data,
+            }),
+        regeneratePaperQuestion: (id, qid, data = {}) =>
+            requestJson(ENDPOINTS.paperQuestionRegenerate(id, qid), {
+                method: "POST",
+                body: data,
+                timeoutMs: EXAM_GENERATION_TIMEOUT_MS,
+            }),
+        acceptQuestionProposal: (id, uid, data = {}) =>
+            requestJson(ENDPOINTS.paperProposalAccept(id, uid), {
+                method: "POST",
+                body: data,
+            }),
+        rejectQuestionProposal: (id, uid) =>
+            requestJson(ENDPOINTS.paperProposalReject(id, uid), {
+                method: "POST",
+                body: {},
             }),
     };
 })();

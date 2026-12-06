@@ -665,6 +665,9 @@
                                 </button>
                             </div>
                             <div class="action-buttons">
+                                <button type="button" class="btn btn-primary" id="open-paper-editor-btn" hidden>
+                                    Edit in Paper Editor
+                                </button>
                                 <button type="button" class="btn btn-secondary" id="print-student-paper-btn">
                                     Print Student Paper
                                 </button>
@@ -1424,14 +1427,323 @@
                     </section>
                 </section>
 
-                <section class="view-section" data-view-panel="paper-editor" hidden>
-                    <div class="card placeholder-card">
-                        <span class="phase-pill">Planned for Phase 8</span>
-                        <h2>Paper Editor</h2>
-                        <p>
-                            AI-assisted question generation, section review, and question editing
-                            prior to export will be implemented in Phase 8.
-                        </p>
+                <section class="view-section" id="view-paper-editor" data-view-panel="paper-editor" hidden>
+                    <div class="page-intro card">
+                        <div>
+                            <span class="eyebrow">Phase 8.4 &middot; Question Editor &amp; AI Regeneration</span>
+                            <h2>Examination Paper Editor</h2>
+                            <p>
+                                Select any generated paper to edit individual questions, add or delete items, propose targeted AI regeneration with approval before saving, inspect validation checks, and browse revision history.
+                            </p>
+                        </div>
+                        <div class="editor-top-picker">
+                            <select id="editor-paper-select" aria-label="Select saved paper">
+                                <option value="">Loading saved papers...</option>
+                            </select>
+                            <button type="button" class="btn btn-secondary" id="editor-load-paper-btn">Load Paper</button>
+                        </div>
+                    </div>
+
+                    <div id="editor-alert" class="alert" hidden role="status" aria-live="polite"></div>
+
+                    <div id="editor-empty-state" class="card placeholder-card">
+                        <h3>No Paper Loaded</h3>
+                        <p>Generate an examination paper or select a saved paper above to start editing.</p>
+                    </div>
+
+                    <div id="editor-workspace" hidden>
+                        <div class="card editor-summary-bar">
+                            <div class="editor-summary-info">
+                                <h3 id="editor-paper-title">Examination Paper</h3>
+                                <p id="editor-paper-subtitle" class="card-subtitle"></p>
+                            </div>
+                            <div class="editor-summary-actions">
+                                <span id="editor-revision-badge" class="badge">Rev 1</span>
+                                <span id="editor-readiness-badge" class="badge">Draft Review</span>
+                                <button type="button" class="btn btn-secondary btn-sm" id="editor-validate-btn">Run Validation</button>
+                                <button type="button" class="btn btn-primary btn-sm" id="editor-show-add-btn">+ Add Question</button>
+                            </div>
+                        </div>
+
+                        <div class="editor-mode-tabs" role="tablist" aria-label="Paper Editor Workspace Modes">
+                            <button type="button" class="tab-btn is-active" id="editor-tab-edit">Edit &amp; Validate</button>
+                            <button type="button" class="tab-btn" id="editor-tab-preview">Student Paper Preview</button>
+                            <button type="button" class="tab-btn" id="editor-tab-answer-preview">Answer Key Preview</button>
+                            <button type="button" class="tab-btn" id="editor-tab-compare">Compare Revisions</button>
+                        </div>
+
+                        <div id="editor-mode-edit">
+                            <section id="editor-structure-card" class="card form-field-spaced">
+                                <div class="editor-panel-head">
+                                    <h3>Paper Metadata, Instructions &amp; Sections</h3>
+                                    <span id="editor-marks-summary" class="field-hint"></span>
+                                </div>
+                                <form id="editor-details-form" novalidate>
+                                    <div class="form-grid">
+                                        <div class="form-field">
+                                            <label for="edit-paper-title-input">Paper Title</label>
+                                            <input type="text" id="edit-paper-title-input" maxlength="200" required />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="edit-paper-instructions-input">General Instructions</label>
+                                            <input type="text" id="edit-paper-instructions-input" maxlength="500" placeholder="Optional general instructions shown on student paper" />
+                                        </div>
+                                    </div>
+                                    <div class="action-buttons form-field-spaced">
+                                        <button type="submit" class="btn btn-secondary btn-sm" id="editor-save-details-btn">Save Title &amp; Instructions</button>
+                                    </div>
+                                </form>
+                                <div id="editor-sections-list" class="form-field-spaced"></div>
+                            </section>
+
+                            <div class="editor-layout">
+                                <aside class="card editor-sidebar">
+                                    <div class="editor-panel-head">
+                                        <h4>Paper Questions</h4>
+                                        <span id="editor-question-count" class="field-hint"></span>
+                                    </div>
+                                    <div id="editor-questions-list" class="editor-questions-list"></div>
+                                </aside>
+
+                                <div class="editor-main-column">
+                                    <section id="editor-add-card" class="card" hidden>
+                                        <div class="editor-panel-head">
+                                            <h3>Add New Question</h3>
+                                            <button type="button" class="btn btn-ghost btn-sm" id="editor-cancel-add-btn">Close</button>
+                                        </div>
+                                        <form id="editor-add-form" novalidate>
+                                            <div class="form-grid">
+                                                <div class="form-field">
+                                                    <label for="add-q-section">Section</label>
+                                                    <select id="add-q-section" required></select>
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="add-q-type">Question Type</label>
+                                                    <select id="add-q-type"></select>
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="add-q-marks">Marks</label>
+                                                    <input type="number" id="add-q-marks" min="1" max="100" value="2" required />
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="add-q-difficulty">Difficulty</label>
+                                                    <select id="add-q-difficulty">
+                                                        <option value="Easy">Easy</option>
+                                                        <option value="Medium" selected>Medium</option>
+                                                        <option value="Hard">Hard</option>
+                                                    </select>
+                                                </div>
+                                                <div class="form-field form-field-wide">
+                                                    <label for="add-q-text">Question Text</label>
+                                                    <textarea id="add-q-text" rows="3" required></textarea>
+                                                    <p id="add-q-type-hint" class="field-hint"></p>
+                                                </div>
+                                                <div class="form-field form-field-wide" id="add-q-options-wrap" hidden>
+                                                    <label for="add-q-options">MCQ Options (one per line, at least 4)</label>
+                                                    <textarea id="add-q-options" rows="4" placeholder="Option A&#10;Option B&#10;Option C&#10;Option D"></textarea>
+                                                </div>
+                                                <div class="form-field form-field-wide">
+                                                    <div class="editor-panel-head">
+                                                        <label>Subquestions (Optional)</label>
+                                                        <button type="button" class="btn btn-ghost btn-sm" id="add-q-add-subq-btn">+ Add Subquestion</button>
+                                                    </div>
+                                                    <div id="add-q-subq-list" class="editor-subq-list"></div>
+                                                </div>
+                                                <div class="form-field form-field-wide">
+                                                    <label for="add-q-answer">Isolated Answer Key Entry</label>
+                                                    <textarea id="add-q-answer" rows="2"></textarea>
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="add-q-chapter">Chapter</label>
+                                                    <input type="text" id="add-q-chapter" />
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="add-q-topic">Topic</label>
+                                                    <input type="text" id="add-q-topic" />
+                                                </div>
+                                            </div>
+                                            <div class="action-buttons form-field-spaced">
+                                                <button type="submit" class="btn btn-primary" id="editor-submit-add-btn">Save New Question</button>
+                                            </div>
+                                        </form>
+                                    </section>
+
+                                    <section id="editor-question-card" class="card">
+                                        <div class="editor-panel-head">
+                                            <h3 id="editor-selected-heading">Select a Question</h3>
+                                            <button type="button" class="btn btn-danger-outline btn-sm" id="editor-delete-question-btn" disabled>Delete Question</button>
+                                        </div>
+                                        <form id="editor-question-form" novalidate>
+                                            <div class="form-grid">
+                                                <div class="form-field">
+                                                    <label for="edit-q-type">Question Type</label>
+                                                    <select id="edit-q-type"></select>
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="edit-q-marks">Marks</label>
+                                                    <input type="number" id="edit-q-marks" min="1" max="100" required />
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="edit-q-difficulty">Difficulty</label>
+                                                    <select id="edit-q-difficulty">
+                                                        <option value="Easy">Easy</option>
+                                                        <option value="Medium">Medium</option>
+                                                        <option value="Hard">Hard</option>
+                                                    </select>
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="edit-q-chapter">Chapter</label>
+                                                    <input type="text" id="edit-q-chapter" />
+                                                </div>
+                                                <div class="form-field form-field-wide">
+                                                    <label for="edit-q-text">Question Text (Student Paper)</label>
+                                                    <textarea id="edit-q-text" rows="3" required></textarea>
+                                                    <p id="edit-q-type-hint" class="field-hint"></p>
+                                                </div>
+                                                <div class="form-field form-field-wide">
+                                                    <label for="edit-q-sec-instructions">Section Instructions (for this question's section)</label>
+                                                    <input type="text" id="edit-q-sec-instructions" maxlength="400" />
+                                                </div>
+                                                <div class="form-field form-field-wide" id="edit-q-options-wrap" hidden>
+                                                    <label for="edit-q-options">MCQ Options (one per line)</label>
+                                                    <textarea id="edit-q-options" rows="4"></textarea>
+                                                </div>
+                                                <div class="form-field form-field-wide">
+                                                    <div class="editor-panel-head">
+                                                        <label>Subquestions (Marks must sum to Question Marks)</label>
+                                                        <button type="button" class="btn btn-ghost btn-sm" id="edit-q-add-subq-btn">+ Add Subquestion</button>
+                                                    </div>
+                                                    <p id="edit-q-subq-sum-hint" class="field-hint"></p>
+                                                    <div id="edit-q-subq-list" class="editor-subq-list"></div>
+                                                </div>
+                                                <div class="form-field form-field-wide">
+                                                    <label for="edit-q-answer">Correct Answer (Isolated Answer Key)</label>
+                                                    <textarea id="edit-q-answer" rows="2"></textarea>
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="edit-q-topic">Topic</label>
+                                                    <input type="text" id="edit-q-topic" />
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="edit-q-note">Revision Note</label>
+                                                    <input type="text" id="edit-q-note" placeholder="Optional note describing edit" />
+                                                </div>
+                                            </div>
+                                            <div class="action-buttons form-field-spaced">
+                                                <button type="submit" class="btn btn-primary" id="editor-save-question-btn" disabled>Save Question Edit</button>
+                                            </div>
+                                        </form>
+                                    </section>
+
+                                    <section id="editor-regen-card" class="card form-field-spaced">
+                                        <h3>Targeted AI Question Regeneration</h3>
+                                        <p class="card-subtitle">
+                                            Regenerates only the selected question. Proposals must be reviewed and accepted before creating a new revision.
+                                        </p>
+                                        <div class="form-grid form-field-spaced">
+                                            <div class="form-field">
+                                                <label for="regen-mode-select">Regeneration Mode</label>
+                                                <select id="regen-mode-select">
+                                                    <option value="improve_wording">Improve wording</option>
+                                                    <option value="increase_difficulty">Increase difficulty</option>
+                                                    <option value="reduce_difficulty">Reduce difficulty</option>
+                                                    <option value="change_question_type">Change question type</option>
+                                                    <option value="alternative_question">Generate alternative question</option>
+                                                    <option value="improve_clarity">Improve clarity</option>
+                                                    <option value="custom_instruction">Custom instruction</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-field" id="regen-target-type-wrap" hidden>
+                                                <label for="regen-target-type">Target Question Type</label>
+                                                <select id="regen-target-type"></select>
+                                            </div>
+                                            <div class="form-field form-field-wide">
+                                                <label for="regen-instruction-input">Teacher Instruction (Optional)</label>
+                                                <input type="text" id="regen-instruction-input" placeholder="e.g. Make this slightly more conceptual without changing marks" />
+                                            </div>
+                                        </div>
+                                        <div class="action-buttons form-field-spaced">
+                                            <button type="button" class="btn btn-secondary" id="editor-request-regen-btn" disabled>Propose AI Regeneration</button>
+                                        </div>
+
+                                        <div id="editor-proposal-box" class="editor-proposal-box" hidden>
+                                            <h4>Pending AI Proposal — Review Before Saving</h4>
+                                            <p id="editor-proposal-rationale" class="field-hint"></p>
+                                            <div class="editor-proposal-compare">
+                                                <div class="proposal-col">
+                                                    <strong>Current Question</strong>
+                                                    <p id="proposal-orig-text"></p>
+                                                </div>
+                                                <div class="proposal-col">
+                                                    <strong>Proposed Replacement</strong>
+                                                    <p id="proposal-new-text"></p>
+                                                    <p id="proposal-new-meta" class="field-hint"></p>
+                                                    <p id="proposal-new-answer" class="field-hint"></p>
+                                                </div>
+                                            </div>
+                                            <div class="action-buttons form-field-spaced">
+                                                <button type="button" class="btn btn-primary" id="editor-accept-proposal-btn">Accept &amp; Save Revision</button>
+                                                <button type="button" class="btn btn-danger-outline" id="editor-reject-proposal-btn">Reject Proposal</button>
+                                            </div>
+                                        </div>
+                                    </section>
+
+                                    <section class="card form-field-spaced">
+                                        <div class="editor-panel-head">
+                                            <h3>Validation Report</h3>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="editor-ack-warnings-btn" hidden>Acknowledge Warnings</button>
+                                        </div>
+                                        <p id="editor-validation-summary" class="card-subtitle"></p>
+                                        <p class="field-hint">Click an issue referencing a question to jump directly to that question.</p>
+                                        <div id="editor-validation-issues" class="editor-issues-list"></div>
+                                    </section>
+
+                                    <section class="card form-field-spaced">
+                                        <h3>Revision History</h3>
+                                        <div class="table-wrap form-field-spaced">
+                                            <table class="data-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Revision</th>
+                                                        <th>Source</th>
+                                                        <th>Note</th>
+                                                        <th>Created</th>
+                                                        <th>Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="editor-revisions-body"></tbody>
+                                            </table>
+                                        </div>
+                                    </section>
+                                </div>
+                            </div>
+                        </div>
+
+                        <section id="editor-mode-preview" class="form-field-spaced" hidden>
+                            <div id="editor-student-preview-container"></div>
+                            <div id="editor-answer-preview-container" hidden></div>
+                        </section>
+
+                        <section id="editor-mode-compare" class="card form-field-spaced" hidden>
+                            <h3>Compare Paper Revisions</h3>
+                            <p class="card-subtitle">
+                                Compares questions by stable question ID to accurately track added, deleted, modified questions, marks, and answer keys.
+                            </p>
+                            <div class="form-grid form-field-spaced">
+                                <div class="form-field">
+                                    <label for="compare-from-select">From Revision</label>
+                                    <select id="compare-from-select"></select>
+                                </div>
+                                <div class="form-field">
+                                    <label for="compare-to-select">To Revision</label>
+                                    <select id="compare-to-select"></select>
+                                </div>
+                            </div>
+                            <div class="action-buttons form-field-spaced">
+                                <button type="button" class="btn btn-primary" id="editor-run-compare-btn">Compare Revisions</button>
+                            </div>
+                            <div id="editor-compare-results" class="form-field-spaced"></div>
+                        </section>
                     </div>
                 </section>
 
@@ -1593,6 +1905,7 @@
     <script src="js/generator.js"></script>
     <script src="js/documents.js"></script>
     <script src="js/retrieval.js"></script>
+    <script src="js/paper_editor.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

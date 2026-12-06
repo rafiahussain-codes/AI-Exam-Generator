@@ -8,6 +8,7 @@ from flask.wrappers import Response
 from app.database import get_db
 from app.services.exceptions import NotFoundError, ValidationError
 from app.services.paper_history_service import (
+    compare_paper_revisions,
     create_paper_revision,
     get_paper,
     get_paper_revision,
@@ -20,6 +21,16 @@ from app.services.paper_validation_service import (
     get_saved_validation_report,
     validate_paper_revision,
 )
+from app.services.question_editor_service import (
+    accept_question_proposal,
+    add_paper_question,
+    delete_paper_question,
+    edit_paper_question,
+    propose_question_regeneration,
+    reject_question_proposal,
+    update_paper_structure,
+)
+from app.services.subject_config_service import get_subject_configuration
 from app.services.template_service import get_template
 
 papers_bp = Blueprint("papers", __name__)
@@ -44,10 +55,11 @@ def _require_json_object() -> dict:
 
 
 def _attach_selected_template(paper_data: dict) -> dict:
+    db = get_db()
     tpl_id = paper_data.get("template_id")
     if tpl_id is not None:
         try:
-            tpl = get_template(get_db(), int(tpl_id))
+            tpl = get_template(db, int(tpl_id))
             paper_data["selected_template"] = {
                 "template_id": tpl["id"],
                 "name": tpl["name"],
@@ -58,6 +70,12 @@ def _attach_selected_template(paper_data: dict) -> dict:
                 ),
                 "configuration": tpl.get("configuration"),
             }
+        except NotFoundError:
+            pass
+    subj_id = paper_data.get("subject_id")
+    if subj_id is not None:
+        try:
+            paper_data["subject_config"] = get_subject_configuration(db, int(subj_id))
         except NotFoundError:
             pass
     return paper_data
@@ -92,6 +110,38 @@ def get_paper_revisions_list(paper_id: int) -> tuple[Response, int]:
     """List all historical revisions for a saved paper ordered newest first."""
     revisions = list_paper_revisions(get_db(), paper_id)
     return jsonify({"status": "success", "data": revisions}), 200
+
+
+@papers_bp.get("/papers/<int:paper_id>/revisions/compare")
+def get_compare_paper_revisions(paper_id: int) -> tuple[Response, int]:
+    """Compare two historical revisions by stable question_id."""
+    raw_from = request.args.get("from")
+    raw_to = request.args.get("to")
+    if raw_from in (None, "") or raw_to in (None, ""):
+        raise ValidationError("Both 'from' and 'to' query parameters are required.")
+    from_rev = _parse_int_arg(raw_from, "from", 0)
+    to_rev = _parse_int_arg(raw_to, "to", 0)
+    diff = compare_paper_revisions(get_db(), paper_id, from_rev, to_rev)
+    return jsonify({"status": "success", "data": diff}), 200
+
+
+@papers_bp.patch("/papers/<int:paper_id>/structure")
+def patch_paper_structure(paper_id: int) -> tuple[Response, int]:
+    """Update paper title/instructions or safely reorder sections and questions."""
+    payload = _require_json_object()
+    updated = _attach_selected_template(
+        update_paper_structure(get_db(), paper_id, payload)
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Paper structure updated (Revision {updated['current_revision_number']}).",
+                "data": updated,
+            }
+        ),
+        200,
+    )
 
 
 @papers_bp.get("/papers/<int:paper_id>/revisions/<int:revision_number>")
@@ -242,6 +292,170 @@ def post_acknowledge_paper_warnings(paper_id: int) -> tuple[Response, int]:
                 "status": "success",
                 "message": f"Warnings acknowledged for paper #{paper_id} revision {report['revision_number']}.",
                 "data": report,
+            }
+        ),
+        200,
+    )
+
+
+@papers_bp.patch("/papers/<int:paper_id>/questions/<question_id>")
+def patch_paper_question(paper_id: int, question_id: str) -> tuple[Response, int]:
+    """Manually edit a single question and save a new validated revision."""
+    payload = _require_json_object()
+    updated = _attach_selected_template(
+        edit_paper_question(get_db(), paper_id, question_id, payload)
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Question {question_id} updated (Revision {updated['current_revision_number']}).",
+                "data": updated,
+            }
+        ),
+        200,
+    )
+
+
+@papers_bp.post("/papers/<int:paper_id>/questions")
+def post_add_paper_question(paper_id: int) -> tuple[Response, int]:
+    """Add a new question to an existing section and save a new validated revision."""
+    payload = _require_json_object()
+    updated = _attach_selected_template(
+        add_paper_question(get_db(), paper_id, payload)
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Question added (Revision {updated['current_revision_number']}).",
+                "data": updated,
+            }
+        ),
+        201,
+    )
+
+
+@papers_bp.delete("/papers/<int:paper_id>/questions/<question_id>")
+def delete_single_paper_question(
+    paper_id: int, question_id: str
+) -> tuple[Response, int]:
+    """Delete one question and save a new validated revision without altering prior revisions."""
+    expected_rev = None
+    change_note = None
+    raw_q_rev = request.args.get("expected_revision_number")
+    if raw_q_rev not in (None, ""):
+        expected_rev = _parse_int_arg(raw_q_rev, "expected_revision_number", 0)
+    if request.is_json:
+        body = request.get_json(silent=True)
+        if isinstance(body, dict):
+            if body.get("expected_revision_number") is not None:
+                raw_rev = body["expected_revision_number"]
+                if isinstance(raw_rev, bool) or not isinstance(raw_rev, int) or raw_rev <= 0:
+                    raise ValidationError("expected_revision_number must be a positive integer.")
+                expected_rev = int(raw_rev)
+            change_note = body.get("change_note")
+
+    updated = _attach_selected_template(
+        delete_paper_question(
+            get_db(),
+            paper_id,
+            question_id,
+            expected_revision_number=expected_rev,
+            change_note=change_note,
+        )
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Question {question_id} deleted (Revision {updated['current_revision_number']}).",
+                "data": updated,
+            }
+        ),
+        200,
+    )
+
+
+@papers_bp.post("/papers/<int:paper_id>/questions/<question_id>/regenerate")
+def post_regenerate_paper_question(
+    paper_id: int, question_id: str
+) -> tuple[Response, int]:
+    """Generate a pending targeted AI regeneration proposal for one question."""
+    payload = _require_json_object() if request.data else {}
+    proposal = propose_question_regeneration(
+        get_db(),
+        paper_id,
+        question_id,
+        mode=str(payload.get("mode") or "improve_wording"),
+        instruction=str(payload.get("instruction") or ""),
+        target_question_type=payload.get("target_question_type"),
+        target_marks=payload.get("target_marks"),
+        target_difficulty=payload.get("target_difficulty"),
+        app_config=current_app.config,
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"AI proposal generated for question {question_id}. Review and accept to save.",
+                "data": proposal,
+            }
+        ),
+        200,
+    )
+
+
+@papers_bp.post("/papers/<int:paper_id>/proposals/<proposal_uid>/accept")
+def post_accept_question_proposal(
+    paper_id: int, proposal_uid: str
+) -> tuple[Response, int]:
+    """Accept a pending AI proposal and persist a new validated paper revision."""
+    expected_rev = None
+    change_note = None
+    if request.is_json:
+        body = request.get_json(silent=True)
+        if isinstance(body, dict):
+            if body.get("expected_revision_number") is not None:
+                raw_rev = body["expected_revision_number"]
+                if isinstance(raw_rev, bool) or not isinstance(raw_rev, int) or raw_rev <= 0:
+                    raise ValidationError("expected_revision_number must be a positive integer.")
+                expected_rev = int(raw_rev)
+            change_note = body.get("change_note")
+
+    updated = _attach_selected_template(
+        accept_question_proposal(
+            get_db(),
+            paper_id,
+            proposal_uid,
+            expected_revision_number=expected_rev,
+            change_note=change_note,
+        )
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Accepted AI proposal as Revision {updated['current_revision_number']}.",
+                "data": updated,
+            }
+        ),
+        200,
+    )
+
+
+@papers_bp.post("/papers/<int:paper_id>/proposals/<proposal_uid>/reject")
+def post_reject_question_proposal(
+    paper_id: int, proposal_uid: str
+) -> tuple[Response, int]:
+    """Reject a pending AI proposal without modifying any paper revision."""
+    rejected = reject_question_proposal(get_db(), paper_id, proposal_uid)
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": "AI proposal rejected without modifying the paper.",
+                "data": rejected,
             }
         ),
         200,

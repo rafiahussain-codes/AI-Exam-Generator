@@ -74,6 +74,8 @@
             }
         } else if (targetView === "templates" && window.ExamCraftTemplates) {
             Promise.resolve(window.ExamCraftTemplates.initTemplates()).catch(() => {});
+        } else if (targetView === "paper-editor" && window.ExamCraftPaperEditor) {
+            Promise.resolve(window.ExamCraftPaperEditor.initPaperEditor()).catch(() => {});
         } else if (targetView === "settings") {
             if (window.ExamCraftBranding) {
                 Promise.resolve(window.ExamCraftBranding.initBranding()).catch(() => {});

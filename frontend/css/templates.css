@@ -128,7 +128,15 @@
     text-align: right;
 }
 
-.paper-sheet.font-urdu {
+.paper-sheet.is-rtl .question-title-text,
+.paper-sheet.is-rtl .paper-section-instructions,
+.paper-sheet.is-rtl .paper-general-instructions,
+.paper-sheet.is-rtl .mcq-options-list li {
+    unicode-bidi: plaintext;
+}
+
+.paper-sheet.font-urdu,
+.paper-sheet.font-urdu_nastaliq {
     font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Tahoma", serif;
 }
 
@@ -333,4 +341,208 @@
     min-width: 100px;
     padding: 6px 8px;
     font-size: 0.86rem;
+}
+
+/* Phase 8.4 Paper Editor */
+.editor-top-picker {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.editor-summary-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.editor-summary-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.editor-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.78fr) minmax(0, 1.42fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.editor-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.editor-questions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 760px;
+    overflow-y: auto;
+}
+
+.editor-q-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+}
+
+.editor-q-item.is-selected {
+    border-color: var(--primary);
+    background: rgba(37, 99, 235, 0.08);
+}
+
+.editor-proposal-box {
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid var(--primary);
+    border-radius: 8px;
+    background: rgba(37, 99, 235, 0.04);
+}
+
+.editor-proposal-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+}
+
+.proposal-col {
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+}
+
+.editor-issues-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.validation-issue-card {
+    padding: 10px 12px;
+    border-radius: 6px;
+    border-left: 4px solid var(--border);
+    background: var(--surface-subtle);
+    font-size: 0.9rem;
+}
+
+.validation-issue-card.sev-error {
+    border-left-color: #dc2626;
+}
+
+.validation-issue-card.sev-warning {
+    border-left-color: #d97706;
+}
+
+.validation-issue-card.sev-suggestion {
+    border-left-color: #2563eb;
+}
+
+/* Phase 8.5 Enhanced Editor Controls */
+.editor-mode-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.editor-subq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.editor-subq-row {
+    display: grid;
+    grid-template-columns: 90px 1fr 90px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-subtle);
+}
+
+.editor-q-row-wrap {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.editor-q-move-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    justify-content: center;
+}
+
+.editor-q-move-btns button {
+    padding: 2px 7px;
+    font-size: 0.75rem;
+}
+
+.editor-section-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-subtle);
+    margin-bottom: 8px;
+}
+
+.validation-issue-card.is-clickable {
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.validation-issue-card.is-clickable:hover {
+    background: rgba(37, 99, 235, 0.08);
+}
+
+.diff-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.diff-card {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+}
+
+@media (max-width: 1020px) {
+    .editor-layout,
+    .editor-proposal-compare {
+        grid-template-columns: 1fr;
+    }
+
+    .editor-subq-row {
+        grid-template-columns: 1fr;
+    }
 }

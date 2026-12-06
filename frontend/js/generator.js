@@ -81,6 +81,7 @@
         tabAnswerKey: document.getElementById("tab-answer-key"),
         printStudentPaperBtn: document.getElementById("print-student-paper-btn"),
         printAnswerKeyBtn: document.getElementById("print-answer-key-btn"),
+        openPaperEditorBtn: document.getElementById("open-paper-editor-btn"),
         studentPaperContainer: document.getElementById("student-paper-container"),
         answerKeyContainer: document.getElementById("answer-key-container"),
     };
@@ -932,6 +933,10 @@
             const persistedRevision = resData.revision_number || 1;
             if (persistedPaperId) {
                 setStoredLastPaperId(persistedPaperId);
+                if (viewerElements.openPaperEditorBtn) {
+                    viewerElements.openPaperEditorBtn.hidden = false;
+                    viewerElements.openPaperEditorBtn.dataset.paperId = String(persistedPaperId);
+                }
             }
 
             const activeTpl = getSelectedTemplateObject();
@@ -1380,6 +1385,10 @@
                 branding: generatorBrandingCache,
             });
             currentHasAnswerKey = Boolean(renderInfo && renderInfo.hasAnswerKey);
+            if (viewerElements.openPaperEditorBtn) {
+                viewerElements.openPaperEditorBtn.hidden = false;
+                viewerElements.openPaperEditorBtn.dataset.paperId = String(savedId);
+            }
             showGenerationStatus(
                 "info",
                 `Loaded saved Paper #${savedId} (Revision ${res.data.current_revision_number || 1}).`,
@@ -1518,6 +1527,19 @@
     viewerElements.printAnswerKeyBtn.addEventListener("click", () => {
         triggerIsolatedPrint("answer_key");
     });
+    if (viewerElements.openPaperEditorBtn) {
+        viewerElements.openPaperEditorBtn.addEventListener("click", () => {
+            const pid =
+                Number(viewerElements.openPaperEditorBtn.dataset.paperId || 0) ||
+                getStoredLastPaperId();
+            if (window.ExamCraftApp && typeof window.ExamCraftApp.navigateTo === "function") {
+                window.ExamCraftApp.navigateTo("paper-editor");
+            }
+            if (pid && window.ExamCraftPaperEditor && typeof window.ExamCraftPaperEditor.openPaperInEditor === "function") {
+                window.ExamCraftPaperEditor.openPaperInEditor(pid);
+            }
+        });
+    }
 
     resetBtn.addEventListener("click", resetGeneratorForm);
     refreshConfigsBtn.addEventListener("click", loadSavedConfigurations);

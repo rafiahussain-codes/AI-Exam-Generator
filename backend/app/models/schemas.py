@@ -493,6 +493,100 @@ def _migration_008_phase8_paper_persistence_and_revisions(conn: sqlite3.Connecti
     )
 
 
+def _migration_009_phase8_editor_proposals_and_change_sources(conn: sqlite3.Connection) -> None:
+    """Expand paper_revisions.change_source safely and create paper_question_proposals table."""
+    # Recreate paper_revisions safely preserving all rows, IDs, FKs, and unique constraints
+    # (No child tables reference paper_revisions, so FKs stay enforced throughout.)
+    conn.executescript(
+        """
+        DROP TABLE IF EXISTS paper_revisions_v9;
+
+        CREATE TABLE paper_revisions_v9 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            paper_id INTEGER NOT NULL REFERENCES generated_papers(id) ON DELETE CASCADE,
+            revision_number INTEGER NOT NULL CHECK (revision_number >= 1),
+            change_source TEXT NOT NULL CHECK (
+                change_source IN (
+                    'ai_generation',
+                    'manual_edit',
+                    'question_added',
+                    'question_deleted',
+                    'ai_regeneration',
+                    'revision_restore'
+                )
+            ),
+            change_note TEXT NOT NULL DEFAULT '',
+            paper_json TEXT NOT NULL,
+            answer_key_json TEXT NOT NULL,
+            blueprint_json TEXT,
+            validation_report_json TEXT,
+            acknowledged_warning_ids_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+            UNIQUE (paper_id, revision_number)
+        );
+
+        INSERT INTO paper_revisions_v9 (
+            id,
+            paper_id,
+            revision_number,
+            change_source,
+            change_note,
+            paper_json,
+            answer_key_json,
+            blueprint_json,
+            validation_report_json,
+            acknowledged_warning_ids_json,
+            created_at
+        )
+        SELECT
+            id,
+            paper_id,
+            revision_number,
+            change_source,
+            change_note,
+            paper_json,
+            answer_key_json,
+            blueprint_json,
+            validation_report_json,
+            acknowledged_warning_ids_json,
+            created_at
+        FROM paper_revisions;
+
+        DROP TABLE paper_revisions;
+        ALTER TABLE paper_revisions_v9 RENAME TO paper_revisions;
+
+        CREATE INDEX IF NOT EXISTS idx_paper_revisions_paper_rev
+            ON paper_revisions(paper_id, revision_number DESC);
+
+        CREATE TABLE IF NOT EXISTS paper_question_proposals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            proposal_uid TEXT NOT NULL UNIQUE,
+            paper_id INTEGER NOT NULL REFERENCES generated_papers(id) ON DELETE CASCADE,
+            base_revision_number INTEGER NOT NULL CHECK (base_revision_number >= 1),
+            question_id TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            instruction TEXT NOT NULL DEFAULT '',
+            original_question_json TEXT NOT NULL,
+            proposed_question_json TEXT NOT NULL,
+            proposed_answer_key_json TEXT,
+            rationale TEXT NOT NULL DEFAULT '',
+            provider TEXT,
+            model TEXT,
+            generation_id TEXT,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (
+                status IN ('pending', 'accepted', 'rejected')
+            ),
+            accepted_revision_number INTEGER,
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+            resolved_at TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_paper_proposals_paper_status
+            ON paper_question_proposals(paper_id, status, created_at DESC);
+        """
+    )
+
+
 MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (1, "phase3_initial_schema", _migration_001_phase3_initial_schema),
     (2, "phase4_document_management", _migration_002_phase4_document_management),
@@ -502,6 +596,7 @@ MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (6, "token_usage_management", _migration_006_token_usage_management),
     (7, "phase8_subject_configuration", _migration_007_phase8_subject_configuration),
     (8, "phase8_paper_persistence_and_revisions", _migration_008_phase8_paper_persistence_and_revisions),
+    (9, "phase8_editor_proposals_and_change_sources", _migration_009_phase8_editor_proposals_and_change_sources),
 ]
 
 

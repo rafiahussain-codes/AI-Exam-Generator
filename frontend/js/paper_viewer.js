@@ -447,6 +447,20 @@
     function applyTemplatePresentation(paper, templateObj, brandingObj, blueprint, container, options = {}) {
         container.replaceChildren();
         const vm = resolvePresentationViewModel(templateObj, brandingObj);
+        const subjectCfg = options.subjectConfig || null;
+        const subjectNameLower = String((paper && paper.subject_name) || "").trim().toLowerCase();
+        const subjectRequiresRtl =
+            Boolean(options.isRtl) ||
+            Boolean(subjectCfg && subjectCfg.text_direction === "rtl") ||
+            subjectNameLower === "urdu" ||
+            subjectNameLower === "islamiat";
+        if (subjectRequiresRtl && !vm.subjectOptions.isRtl) {
+            vm.subjectOptions.isRtl = true;
+            vm.subjectOptions.alignment = "right";
+            if (subjectNameLower === "urdu") {
+                vm.typography.fontFamily = "urdu_nastaliq";
+            }
+        }
         const apiBaseUrl = (window.ExamCraftAPI && window.ExamCraftAPI.API_BASE_URL) || "";
 
         const sheetClasses = ["paper-sheet", `font-${vm.typography.fontFamily}`];
@@ -552,6 +566,19 @@
             );
             chaptersLine.style.marginTop = "8px";
             header.appendChild(chaptersLine);
+        }
+        const generalInstr = String(
+            paper.general_instructions || paper.instructions || ""
+        ).trim();
+        if (generalInstr) {
+            const genInstrEl = createEl(
+                "p",
+                "paper-general-instructions",
+                `General Instructions: ${generalInstr}`
+            );
+            genInstrEl.style.fontSize = `${vm.typography.instructionSize}px`;
+            genInstrEl.style.marginTop = "8px";
+            header.appendChild(genInstrEl);
         }
         sheet.appendChild(header);
 
@@ -1138,7 +1165,8 @@
             activeTemplate,
             activeBranding,
             blueprint,
-            elements.studentPaperContainer
+            elements.studentPaperContainer,
+            { subjectConfig: data.subject_config || null }
         );
         renderAnswerKey(answerKey, paper.examination_title, elements.answerKeyContainer);
 
@@ -1157,6 +1185,7 @@
         DEFAULT_SECTION_MARKS,
         computeBlueprintMarksPreview,
         applyTemplatePresentation,
+        renderAnswerKey,
         renderTemplatePreviewSheet,
         renderComplianceAndDiagnostics,
         renderTokenUsageSection,
