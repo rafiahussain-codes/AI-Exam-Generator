@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ExamCraft AI — Alams Schooling Pakistan</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="css/generator.css" />
+    <link rel="stylesheet" href="css/documents.css" />
+    <link rel="stylesheet" href="css/templates.css" />
+</head>
+<body>
+    <div class="app-layout" id="app-layout">
+        <!-- Mobile backdrop -->
+        <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+            <div class="sidebar-brand">
+                <div class="brand-emblem" aria-hidden="true">EC</div>
+                <div class="brand-text">
+                    <span class="brand-name">ExamCraft AI</span>
+                    <span class="brand-org">ALAMS SCHOOLING PAKISTAN</span>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <p class="nav-group-label">Core Workspace</p>
+                <button type="button" class="nav-item active" data-view="dashboard">
+                    <span class="nav-title">Dashboard</span>
+                </button>
+                <button type="button" class="nav-item" data-view="generator">
+                    <span class="nav-title">Generate Examination Paper</span>
+                </button>
+                <button type="button" class="nav-item" data-view="documents">
+                    <span class="nav-title">Document Library</span>
+                </button>
+
+                <p class="nav-group-label">Upcoming Modules</p>
+                <button type="button" class="nav-item" data-view="question-bank">
+                    <span class="nav-title">Question Bank</span>
+                    <span class="nav-phase">Phase 5</span>
+                </button>
+                <button type="button" class="nav-item" data-view="templates">
+                    <span class="nav-title">Template Library</span>
+                    <span class="nav-phase">Phase 7</span>
+                </button>
+                <button type="button" class="nav-item" data-view="paper-editor">
+                    <span class="nav-title">Paper Editor</span>
+                    <span class="nav-phase">Phase 8</span>
+                </button>
+                <button type="button" class="nav-item" data-view="paper-history">
+                    <span class="nav-title">Paper History</span>
+                    <span class="nav-phase">Phase 9</span>
+                </button>
+                <button type="button" class="nav-item" data-view="settings">
+                    <span class="nav-title">Settings</span>
+                    <span class="nav-phase">Branding</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <p class="sidebar-footer-title">Curriculum Scope</p>
+                <p class="sidebar-footer-meta">Classes 1–9 &bull; PCTB Initial</p>
+            </div>
+        </aside>
+
+        <!-- Main Workspace Shell -->
+        <div class="workspace">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button
+                        type="button"
+                        class="menu-toggle"
+                        id="menu-toggle"
+                        aria-label="Toggle navigation menu"
+                        aria-expanded="false"
+                        aria-controls="sidebar"
+                    >
+                        &#9776;
+                    </button>
+                    <div>
+                        <p class="topbar-org">ALAMS SCHOOLING PAKISTAN</p>
+                        <h1 class="topbar-title" id="page-title">Dashboard</h1>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <div
+                        class="status-pill status-checking"
+                        id="connection-badge"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span id="connection-label">Checking API...</span>
+                    </div>
+                </div>
+            </header>
+
+            <main class="main-content" id="main-content">
+                <!-- View 1: Dashboard -->
+                <section class="view-section active" id="view-dashboard" data-view-panel="dashboard">
+                    <div class="welcome-banner card">
+                        <div class="welcome-copy">
+                            <span class="eyebrow">Academic Examination Workspace</span>
+                            <h2>Welcome to ExamCraft AI</h2>
+                            <p>
+                                Manage examination blueprints, track configured classes and subjects,
+                                and prepare draft paper specifications for Alams Schooling Pakistan.
+                            </p>
+                        </div>
+                        <div class="welcome-actions">
+                            <button type="button" class="btn btn-primary" id="quick-generate-btn">
+                                Generate Paper
+                            </button>
+                            <button type="button" class="btn btn-secondary" id="quick-documents-btn">
+                                Open Document Library
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="dashboard-error" class="alert alert-error" hidden></div>
+
+                    <div class="stats-grid" id="stats-grid" aria-live="polite">
+                        <article class="stat-card card">
+                            <span class="stat-label">Total Classes Configured</span>
+                            <strong class="stat-value" id="stat-classes">&mdash;</strong>
+                            <span class="stat-note">Classes 1&ndash;9 supported</span>
+                        </article>
+                        <article class="stat-card card">
+                            <span class="stat-label">Total Subjects Configured</span>
+                            <strong class="stat-value" id="stat-subjects">&mdash;</strong>
+                            <span class="stat-note" id="stat-subject-mappings">Active subject catalogue</span>
+                        </article>
+                        <article class="stat-card card">
+                            <span class="stat-label">Uploaded Documents</span>
+                            <strong class="stat-value" id="stat-documents">&mdash;</strong>
+                            <span class="stat-note">Syllabuses, textbooks &amp; study material</span>
+                        </article>
+                        <article class="stat-card card">
+                            <span class="stat-label">Generated Examination Papers</span>
+                            <strong class="stat-value" id="stat-generated">&mdash;</strong>
+                            <span class="stat-note" id="stat-drafts">Draft configurations: &mdash;</span>
+                        </article>
+                    </div>
+
+                    <section class="card activity-card">
+                        <div class="card-header">
+                            <div>
+                                <h3>Recent Paper Activity</h3>
+                                <p class="card-subtitle">
+                                    Latest examination configuration drafts stored in SQLite
+                                </p>
+                            </div>
+                            <button type="button" class="btn btn-ghost" id="refresh-dashboard-btn">
+                                Refresh
+                            </button>
+                        </div>
+
+                        <div id="dashboard-loading" class="state-box" hidden>
+                            Loading dashboard statistics...
+                        </div>
+
+                        <div id="dashboard-empty" class="state-box empty-state" hidden>
+                            <p class="empty-title">No examination paper configurations yet</p>
+                            <p class="empty-desc">
+                                Create your first draft specification (such as Class 9 Mathematics,
+                                50 Marks) from the Generate Examination Paper page.
+                            </p>
+                            <button type="button" class="btn btn-primary" id="empty-generate-btn">
+                                Create First Draft Configuration
+                            </button>
+                        </div>
+
+                        <div class="table-wrap" id="recent-activity-wrap" hidden>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Title</th>
+                                        <th>Class &amp; Subject</th>
+                                        <th>Pattern</th>
+                                        <th>Marks / Time</th>
+                                        <th>Status</th>
+                                        <th>Created</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recent-activity-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </section>
+
+                <!-- View 2: Generate Examination Paper -->
+                <section class="view-section" id="view-generator" data-view-panel="generator" hidden>
+                    <div class="page-intro card">
+                        <div class="generator-intro-row">
+                            <div>
+                                <span class="eyebrow">Phase 6.7 &middot; Blueprint &amp; AI Paper Generation</span>
+                                <h2>Generate Examination Paper</h2>
+                                <p>
+                                    Configure examination parameters, review printed and attempted marks,
+                                    and generate syllabus-aligned examination papers with separated answer keys.
+                                </p>
+                            </div>
+                            <div class="status-pill status-checking" id="llm-provider-badge">
+                                <span class="status-dot"></span>
+                                <span id="llm-provider-badge-text">Checking LLM provider...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="generator-alert" class="alert" hidden role="status" aria-live="polite"></div>
+
+                    <form id="paper-config-form" class="generator-form" novalidate>
+                        <!-- Section 1: Basic Information -->
+                        <fieldset class="card form-section">
+                            <legend class="section-heading">Section 1 &mdash; Basic Information</legend>
+                            <p class="section-desc">
+                                Select class, subject, curriculum standard, and examination metadata.
+                            </p>
+
+                            <div class="form-grid">
+                                <div class="form-field">
+                                    <label for="config-class">Class <span class="required">*</span></label>
+                                    <select id="config-class" name="class_id" required>
+                                        <option value="">Loading classes...</option>
+                                    </select>
+                                    <span class="field-error" data-error-for="class_id"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-subject">Subject <span class="required">*</span></label>
+                                    <select id="config-subject" name="subject_id" required disabled>
+                                        <option value="">Select a class first</option>
+                                    </select>
+                                    <span class="field-hint" id="subject-hint">
+                                        Subjects load dynamically for the selected class.
+                                    </span>
+                                    <span class="field-error" data-error-for="subject_id"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-curriculum">Curriculum <span class="required">*</span></label>
+                                    <select id="config-curriculum" name="curriculum_id" required>
+                                        <option value="">Loading curricula...</option>
+                                    </select>
+                                    <span class="field-error" data-error-for="curriculum_id"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-pattern">Examination Pattern <span class="required">*</span></label>
+                                    <select id="config-pattern" name="pattern_id" required>
+                                        <option value="">Loading patterns...</option>
+                                    </select>
+                                    <span class="field-error" data-error-for="pattern_id"></span>
+                                </div>
+
+                                <div class="form-field form-field-wide">
+                                    <label for="config-title">Examination Title <span class="required">*</span></label>
+                                    <input
+                                        type="text"
+                                        id="config-title"
+                                        name="title"
+                                        maxlength="200"
+                                        placeholder="e.g., Class 9 Mathematics First Term Examination"
+                                        required
+                                    />
+                                    <span class="field-error" data-error-for="title"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-session">Academic Session <span class="required">*</span></label>
+                                    <input
+                                        type="text"
+                                        id="config-session"
+                                        name="academic_session"
+                                        maxlength="50"
+                                        placeholder="e.g., 2026-2027"
+                                        required
+                                    />
+                                    <span class="field-error" data-error-for="academic_session"></span>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <!-- Section 2: Examination Requirements -->
+                        <fieldset class="card form-section">
+                            <legend class="section-heading">Section 2 &mdash; Examination Requirements</legend>
+                            <p class="section-desc">
+                                Specify marks distribution, duration, difficulty level, and question counts.
+                            </p>
+
+                            <div class="form-grid form-grid-3">
+                                <div class="form-field">
+                                    <label for="config-marks">Total Marks <span class="required">*</span></label>
+                                    <input
+                                        type="number"
+                                        id="config-marks"
+                                        name="total_marks"
+                                        min="1"
+                                        max="500"
+                                        step="1"
+                                        placeholder="e.g., 50"
+                                        required
+                                    />
+                                    <span class="field-error" data-error-for="total_marks"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-time">Time Allowed (Minutes) <span class="required">*</span></label>
+                                    <input
+                                        type="number"
+                                        id="config-time"
+                                        name="time_allowed_minutes"
+                                        min="5"
+                                        max="360"
+                                        step="1"
+                                        placeholder="e.g., 90"
+                                        required
+                                    />
+                                    <span class="field-error" data-error-for="time_allowed_minutes"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-difficulty">Difficulty Level <span class="required">*</span></label>
+                                    <select id="config-difficulty" name="difficulty_level" required>
+                                        <option value="">Select difficulty</option>
+                                        <option value="Easy">Easy</option>
+                                        <option value="Medium">Medium</option>
+                                        <option value="Hard">Hard</option>
+                                        <option value="Mixed">Mixed</option>
+                                    </select>
+                                    <span class="field-error" data-error-for="difficulty_level"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-mcq">Number of MCQs <span class="required">*</span></label>
+                                    <input
+                                        type="number"
+                                        id="config-mcq"
+                                        name="mcq_count"
+                                        min="0"
+                                        max="500"
+                                        step="1"
+                                        value="0"
+                                        required
+                                    />
+                                    <span class="field-error" data-error-for="mcq_count"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-short">Number of Short Questions <span class="required">*</span></label>
+                                    <input
+                                        type="number"
+                                        id="config-short"
+                                        name="short_question_count"
+                                        min="0"
+                                        max="500"
+                                        step="1"
+                                        value="0"
+                                        required
+                                    />
+                                    <span class="field-error" data-error-for="short_question_count"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="config-long">Number of Long Questions <span class="required">*</span></label>
+                                    <input
+                                        type="number"
+                                        id="config-long"
+                                        name="long_question_count"
+                                        min="0"
+                                        max="500"
+                                        step="1"
+                                        value="0"
+                                        required
+                                    />
+                                    <span class="field-error" data-error-for="long_question_count"></span>
+                                </div>
+                            </div>
+
+                            <span class="field-error" data-error-for="question_counts"></span>
+
+                            <div class="form-field form-field-spaced">
+                                <label for="config-instructions">Instructions or Special Requirements</label>
+                                <textarea
+                                    id="config-instructions"
+                                    name="instructions"
+                                    rows="3"
+                                    maxlength="2000"
+                                    placeholder="Optional student instructions or paper constraints (e.g., Attempt all MCQs; attempt any 6 short questions)."
+                                ></textarea>
+                                <span class="field-error" data-error-for="instructions"></span>
+                            </div>
+                        </fieldset>
+
+                        <!-- Section 3: Reusable Documents & Chapter Selection -->
+                        <fieldset class="card form-section">
+                            <legend class="section-heading">Section 3 &mdash; Active Reference Documents &amp; Chapter Selection</legend>
+                            <p class="section-desc">
+                                Uploaded syllabuses and textbooks are permanently stored and automatically reused for the selected Class, Subject, and Curriculum.
+                            </p>
+
+                            <div id="scope-readiness-box" class="phase-notice" aria-live="polite">
+                                <strong>Select Class, Subject, and Curriculum above</strong>
+                                <p>
+                                    ExamCraft AI will automatically detect reusable active syllabus and textbook documents and populate extracted chapters here.
+                                </p>
+                            </div>
+
+                            <div id="chapter-selection-toolbar" class="chapter-selection-toolbar" hidden>
+                                <span id="chapter-selection-summary" class="field-hint">0 chapter(s) selected (leave all unchecked to include entire syllabus scope).</span>
+                                <div class="action-buttons">
+                                    <button type="button" class="btn btn-ghost" id="select-all-chapters-btn">Select All</button>
+                                    <button type="button" class="btn btn-ghost" id="clear-chapters-btn">Clear Selection</button>
+                                </div>
+                            </div>
+
+                            <div id="chapter-selection-container" class="chapter-checklist-grid" hidden></div>
+                        </fieldset>
+
+                        <!-- Section 4: Template Selection (Phase 7) -->
+                        <fieldset class="card form-section">
+                            <legend class="section-heading">Section 4 &mdash; Examination Template</legend>
+                            <p class="section-desc">
+                                Choose a reusable layout and institutional branding template. Switching templates updates paper presentation without regenerating AI questions.
+                            </p>
+                            <div class="form-field">
+                                <label for="gen-template-select">Selected Template (Optional)</label>
+                                <div class="template-selector-row">
+                                    <select id="gen-template-select" name="template_id">
+                                        <option value="">Default Presentation (No Template)</option>
+                                    </select>
+                                    <button type="button" class="btn btn-secondary" id="gen-preview-template-btn">
+                                        Preview Template
+                                    </button>
+                                    <button type="button" class="btn btn-ghost" id="gen-save-template-link-btn" hidden>
+                                        Save Template to Active Config
+                                    </button>
+                                </div>
+                                <span class="field-hint" id="gen-selected-template-badge">
+                                    Template: Default Presentation
+                                </span>
+                            </div>
+                            <div id="gen-template-preview-wrap" class="form-field-spaced" hidden>
+                                <div class="card-header" style="margin-bottom: 8px;">
+                                    <strong>Selected Template Sample Preview</strong>
+                                    <button type="button" class="btn btn-ghost" id="close-gen-template-preview-btn">
+                                        Hide Preview
+                                    </button>
+                                </div>
+                                <div id="gen-template-preview-container"></div>
+                            </div>
+                        </fieldset>
+
+                        <!-- Section 5: Generation Options, Blueprint Marks & Actions -->
+                        <fieldset class="card form-section">
+                            <legend class="section-heading">Section 5 &mdash; Generation Options &amp; Blueprint Marks</legend>
+                            <p class="section-desc">
+                                Optional Phase 6.6 generation overrides. Leave marks blank to use defaults (MCQ = 1, Short = 2, Long = 5).
+                            </p>
+
+                            <div class="form-grid-4">
+                                <div class="form-field">
+                                    <label for="gen-mcq-marks">MCQ Marks / Q</label>
+                                    <input type="number" id="gen-mcq-marks" min="1" max="20" step="1" placeholder="Default: 1" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="gen-short-marks">Short Marks / Q</label>
+                                    <input type="number" id="gen-short-marks" min="1" max="50" step="1" placeholder="Default: 2" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="gen-long-marks">Long Marks / Q</label>
+                                    <input type="number" id="gen-long-marks" min="1" max="100" step="1" placeholder="Default: 5" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="gen-numerical-marks">Numerical Marks / Q</label>
+                                    <input type="number" id="gen-numerical-marks" min="1" max="100" step="1" placeholder="Default: 4" />
+                                </div>
+                            </div>
+
+                            <div class="form-grid form-field-spaced">
+                                <div class="form-field">
+                                    <label for="gen-chapters-input">Chapters / Topics Filter (Optional)</label>
+                                    <input
+                                        type="text"
+                                        id="gen-chapters-input"
+                                        placeholder="Comma-separated, e.g. Chapter 1, Matrices"
+                                    />
+                                    <span class="field-hint">Sent as overrides.chapters_or_topics when provided.</span>
+                                </div>
+                                <div class="form-field">
+                                    <label for="gen-max-distance">Max Semantic Distance (Optional)</label>
+                                    <input
+                                        type="number"
+                                        id="gen-max-distance"
+                                        min="0.05"
+                                        max="2.0"
+                                        step="0.05"
+                                        placeholder="Default backend threshold"
+                                    />
+                                    <span class="field-hint">Optional cutoff between 0.05 and 2.00.</span>
+                                </div>
+                            </div>
+
+                            <div class="form-field form-field-spaced">
+                                <label for="gen-custom-instructions">Custom Generation Instructions (Optional)</label>
+                                <textarea
+                                    id="gen-custom-instructions"
+                                    name="custom_instructions"
+                                    rows="3"
+                                    maxlength="2000"
+                                    placeholder="e.g., Generate questions only from Chapters 1, 3 and 5. Include more conceptual questions. Avoid repeated questions. Include numerical problems. Follow the school examination pattern."
+                                ></textarea>
+                                <span class="field-hint">
+                                    Treated as additional AI generation constraints; never replaces or bypasses official syllabus compliance rules.
+                                </span>
+                                <span class="field-error" data-error-for="custom_instructions"></span>
+                            </div>
+
+                            <details class="advanced-sections-details">
+                                <summary>Advanced Custom Sections Blueprint (Optional JSON for optional / mixed sections)</summary>
+                                <div class="form-field form-field-spaced">
+                                    <label for="gen-custom-sections">overrides.sections JSON Array</label>
+                                    <textarea
+                                        id="gen-custom-sections"
+                                        rows="4"
+                                        placeholder='Optional JSON array, e.g. [{"section_id":"SEC-B","section_title":"Section B","instructions":"Attempt 2 of 3.","question_type":"short","total_questions":3,"questions_to_attempt":2,"is_compulsory":false,"marks_per_question":5}]'
+                                    ></textarea>
+                                    <span class="field-hint">Leave empty to use saved question counts with compulsory sections.</span>
+                                </div>
+                            </details>
+
+                            <div id="marks-preview-box" class="marks-preview-box" aria-live="polite">
+                                Enter question counts or select a saved configuration to preview printed and attempted marks.
+                            </div>
+
+                            <div class="checkbox-row">
+                                <input type="checkbox" id="gen-allow-supplementary" />
+                                <div>
+                                    <label for="gen-allow-supplementary" style="font-weight: 600; cursor: pointer;">
+                                        Allow supplementary-only generation without official syllabus (allow_supplementary_only)
+                                    </label>
+                                    <div class="field-hint">
+                                        Keep unchecked for official syllabus compliance enforcement. Enable only for technical testing when no official syllabus document is indexed.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="supplementary-compliance-warning" class="compliance-warning-banner" hidden>
+                                <strong>Compliance Warning:</strong> Supplementary-only mode is enabled. Syllabus compliance will be unverified until an official Syllabus document is uploaded and indexed.
+                            </div>
+                        </fieldset>
+
+                        <div class="card form-actions-card">
+                            <div class="action-note">
+                                <strong>Save or Generate:</strong>
+                                Save a draft configuration to SQLite or click <strong>Generate Paper</strong>
+                                to validate the blueprint, retrieve syllabus context, and generate questions (120s timeout; manual retry on error).
+                            </div>
+                            <div class="action-buttons">
+                                <button type="button" class="btn btn-secondary" id="reset-form-btn">
+                                    Reset Form
+                                </button>
+                                <button type="submit" class="btn btn-secondary" id="submit-config-btn">
+                                    Save Configuration
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-primary"
+                                    id="generate-paper-btn"
+                                >
+                                    Generate Paper
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <!-- Generation Progress / Error / Manual Retry Panel -->
+                    <section id="generation-status-panel" class="card generation-status-panel" hidden aria-live="polite">
+                        <div class="status-header-row">
+                            <div id="generation-status-message"></div>
+                            <button type="button" class="btn btn-primary" id="retry-generate-btn" hidden>
+                                Retry Generation
+                            </button>
+                        </div>
+                        <ul id="generation-status-details" class="status-detail-list" hidden></ul>
+                    </section>
+
+                    <!-- Saved Draft Configurations -->
+                    <section class="card saved-configs-card">
+                        <div class="card-header">
+                            <div>
+                                <h3>Saved Draft Configurations</h3>
+                                <p class="card-subtitle">
+                                    Stored examination requests available for inspection or deletion
+                                </p>
+                            </div>
+                            <button type="button" class="btn btn-ghost" id="refresh-configs-btn">
+                                Refresh List
+                            </button>
+                        </div>
+
+                        <div id="configs-loading" class="state-box" hidden>
+                            Loading saved configurations...
+                        </div>
+
+                        <div id="configs-empty" class="state-box empty-state" hidden>
+                            <p class="empty-title">No saved paper configurations</p>
+                            <p class="empty-desc">
+                                Submit the form above to save a draft examination configuration.
+                            </p>
+                        </div>
+
+                        <div class="table-wrap" id="configs-table-wrap" hidden>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Title</th>
+                                        <th>Class &amp; Subject</th>
+                                        <th>Curriculum &amp; Pattern</th>
+                                        <th>Specs</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="configs-table-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Inline Detail Drawer / Panel -->
+                    <section class="card detail-panel" id="config-detail-panel" hidden aria-live="polite">
+                        <div class="card-header">
+                            <h3 id="detail-title">Configuration Details</h3>
+                            <div class="action-buttons">
+                                <button type="button" class="btn btn-primary" id="detail-generate-btn">
+                                    Generate from Config
+                                </button>
+                                <button type="button" class="btn btn-ghost" id="close-detail-btn">
+                                    Close
+                                </button>
+                            </div>
+                        </div>
+                        <dl class="detail-grid" id="detail-grid"></dl>
+                    </section>
+
+                    <!-- Phase 6.7 Generated Paper & Isolated Answer Key Viewer -->
+                    <section id="paper-output-section" class="paper-output-section" hidden>
+                        <div id="paper-compliance-banner" class="alert" hidden role="status"></div>
+                        <div id="paper-diagnostics-box" hidden></div>
+                        <div id="paper-blueprint-summary" hidden></div>
+                        <div id="paper-token-usage" class="card no-print" hidden></div>
+                        <div id="paper-source-attribution" class="card" hidden></div>
+
+                        <div class="card viewer-toolbar no-print">
+                            <div class="viewer-tabs" role="tablist">
+                                <button type="button" class="tab-btn is-active" id="tab-student-paper">
+                                    Student Paper
+                                </button>
+                                <button type="button" class="tab-btn" id="tab-answer-key" disabled>
+                                    Answer Key
+                                </button>
+                            </div>
+                            <div class="action-buttons">
+                                <button type="button" class="btn btn-secondary" id="print-student-paper-btn">
+                                    Print Student Paper
+                                </button>
+                                <button type="button" class="btn btn-ghost" id="print-answer-key-btn" disabled>
+                                    Print Answer Key
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="student-paper-container"></div>
+                        <div id="answer-key-container" hidden></div>
+                    </section>
+                </section>
+
+                <!-- View 3: Document Library (Phase 4) -->
+                <section class="view-section" id="view-documents" data-view-panel="documents" hidden>
+                    <div class="card documents-header">
+                        <div>
+                            <span class="eyebrow">Phase 4 &middot; Curriculum &amp; Content Repository</span>
+                            <h2>Document Library</h2>
+                            <p>
+                                Upload, organize, extract text from, replace, and manage official syllabuses,
+                                textbooks, notes, and past papers (PDF, DOCX, TXT).
+                            </p>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-primary" id="open-upload-btn">
+                                Upload Document
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="role-distinction-grid">
+                        <div class="role-callout">
+                            <strong>Syllabus Documents (Scope Source)</strong>
+                            <span>Define official examinable chapters, units, and learning outcomes.</span>
+                        </div>
+                        <div class="role-callout">
+                            <strong>Textbook Documents (Content Source)</strong>
+                            <span>Provide educational explanations, exercises, and worked examples for future RAG indexing.</span>
+                        </div>
+                    </div>
+
+                    <div id="documents-alert" class="alert" hidden role="status" aria-live="polite"></div>
+
+                    <!-- Upload / Replace Document Form Card -->
+                    <section class="card upload-card" id="document-upload-card" hidden>
+                        <div class="card-header">
+                            <div>
+                                <h3 id="upload-form-title">Upload Educational Document</h3>
+                                <p class="card-subtitle" id="upload-form-subtitle">
+                                    Supported formats: PDF, DOCX, TXT (max 25 MB). Text extraction runs automatically after upload.
+                                </p>
+                            </div>
+                            <button type="button" class="btn btn-ghost" id="close-upload-btn">
+                                Cancel
+                            </button>
+                        </div>
+
+                        <form id="document-upload-form" novalidate>
+                            <div class="upload-form-grid">
+                                <div class="form-field">
+                                    <label for="doc-class">Class <span class="required">*</span></label>
+                                    <select id="doc-class" name="class_id" required>
+                                        <option value="">Loading classes...</option>
+                                    </select>
+                                    <span class="field-error" data-doc-error-for="class_id"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="doc-subject">Subject <span class="required">*</span></label>
+                                    <select id="doc-subject" name="subject_id" required disabled>
+                                        <option value="">Select a class first</option>
+                                    </select>
+                                    <span class="field-hint" id="doc-subject-hint">
+                                        Only subjects configured for the selected class are allowed.
+                                    </span>
+                                    <span class="field-error" data-doc-error-for="subject_id"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="doc-curriculum">Curriculum / Board <span class="required">*</span></label>
+                                    <select id="doc-curriculum" name="curriculum_id" required>
+                                        <option value="">Loading curricula...</option>
+                                    </select>
+                                    <span class="field-error" data-doc-error-for="curriculum_id"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="doc-type">Document Type <span class="required">*</span></label>
+                                    <select id="doc-type" name="document_type" required>
+                                        <option value="">Select document type</option>
+                                    </select>
+                                    <span class="field-error" data-doc-error-for="document_type"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="doc-academic-year">Academic Year (Optional)</label>
+                                    <input
+                                        type="text"
+                                        id="doc-academic-year"
+                                        name="academic_year"
+                                        maxlength="30"
+                                        placeholder="e.g., 2026-2027"
+                                    />
+                                    <span class="field-error" data-doc-error-for="academic_year"></span>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="doc-edition">Edition (Optional)</label>
+                                    <input
+                                        type="text"
+                                        id="doc-edition"
+                                        name="edition"
+                                        maxlength="100"
+                                        placeholder="e.g., PCTB 2025 Revised Edition"
+                                    />
+                                    <span class="field-error" data-doc-error-for="edition"></span>
+                                </div>
+
+                                <div class="form-field form-field-wide">
+                                    <label for="doc-file">Document File (PDF, DOCX, TXT) <span class="required">*</span></label>
+                                    <input
+                                        type="file"
+                                        id="doc-file"
+                                        name="file"
+                                        accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                                        required
+                                    />
+                                    <span class="field-error" data-doc-error-for="file"></span>
+                                </div>
+                            </div>
+
+                            <div class="upload-actions">
+                                <button type="button" class="btn btn-secondary" id="cancel-upload-btn">
+                                    Cancel
+                                </button>
+                                <button type="submit" class="btn btn-primary" id="submit-upload-btn">
+                                    Upload &amp; Extract Text
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <!-- Document List Card -->
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3>Uploaded Documents</h3>
+                                <p class="card-subtitle">
+                                    Search, filter, inspect extracted text, replace files, or reprocess extraction
+                                </p>
+                            </div>
+                            <button type="button" class="btn btn-ghost" id="refresh-documents-btn">
+                                Refresh
+                            </button>
+                        </div>
+
+                        <div class="filter-bar">
+                            <div class="form-field">
+                                <label for="doc-filter-search">Search</label>
+                                <input
+                                    type="search"
+                                    id="doc-filter-search"
+                                    placeholder="Filename, edition, or year..."
+                                />
+                            </div>
+                            <div class="form-field">
+                                <label for="doc-filter-class">Class</label>
+                                <select id="doc-filter-class">
+                                    <option value="">All Classes</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="doc-filter-type">Document Type</label>
+                                <select id="doc-filter-type">
+                                    <option value="">All Types</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="doc-filter-status">Status</label>
+                                <select id="doc-filter-status">
+                                    <option value="">All Statuses</option>
+                                </select>
+                            </div>
+                            <div class="filter-actions">
+                                <button type="button" class="btn btn-secondary" id="apply-doc-filters-btn">
+                                    Filter
+                                </button>
+                                <button type="button" class="btn btn-ghost" id="clear-doc-filters-btn">
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="documents-loading" class="state-box" hidden>
+                            Loading documents...
+                        </div>
+
+                        <div id="documents-empty" class="state-box empty-state" hidden>
+                            <p class="empty-title">No documents found</p>
+                            <p class="empty-desc">
+                                Upload a syllabus, textbook, or study document (PDF, DOCX, or TXT) to begin.
+                            </p>
+                            <button type="button" class="btn btn-primary" id="empty-upload-btn">
+                                Upload First Document
+                            </button>
+                        </div>
+
+                        <div class="table-wrap" id="documents-table-wrap" hidden>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Document Name</th>
+                                        <th>Class &amp; Subject</th>
+                                        <th>Curriculum</th>
+                                        <th>Type &amp; Role</th>
+                                        <th>Upload Date</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="documents-table-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Document Details & Extracted Text Preview -->
+                    <section class="card detail-panel" id="document-detail-panel" hidden aria-live="polite">
+                        <div class="card-header">
+                            <div>
+                                <h3 id="doc-detail-title">Document Details</h3>
+                                <p class="card-subtitle" id="doc-detail-subtitle"></p>
+                            </div>
+                            <button type="button" class="btn btn-ghost" id="close-doc-detail-btn">
+                                Close
+                            </button>
+                        </div>
+
+                        <div id="doc-detail-warning" class="alert alert-error" hidden></div>
+
+                        <dl class="detail-grid" id="doc-detail-grid"></dl>
+
+                        <div class="extracted-preview-wrap">
+                            <h4>Extracted Text Preview</h4>
+                            <pre class="extracted-text-box" id="doc-extracted-text"></pre>
+                        </div>
+                    </section>
+
+                    <!-- Phase 5.5: Internal Semantic Retrieval Testing Interface -->
+                    <section class="card" id="retrieval-tester-card">
+                        <div class="card-header">
+                            <div>
+                                <span class="eyebrow">Phase 5.5 &middot; Semantic Search Verification</span>
+                                <h3>Retrieval Testing Console</h3>
+                                <p class="card-subtitle" id="retrieval-status-summary">
+                                    Search indexed ChromaDB vectors using natural-language queries and examination context filters.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div id="retrieval-alert" class="alert" hidden role="status" aria-live="polite"></div>
+
+                        <form id="retrieval-search-form" novalidate>
+                            <div class="retrieval-form-grid">
+                                <div class="form-field">
+                                    <label for="ret-class">Class (Optional)</label>
+                                    <select id="ret-class" name="class_id">
+                                        <option value="">All Classes</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="ret-subject">Subject (Optional)</label>
+                                    <select id="ret-subject" name="subject_id" disabled>
+                                        <option value="">Select a class first</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="ret-curriculum">Curriculum (Optional)</label>
+                                    <select id="ret-curriculum" name="curriculum_id">
+                                        <option value="">All Curricula</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="ret-role">Document Role (Optional)</label>
+                                    <select id="ret-role" name="document_role">
+                                        <option value="">All Roles (Syllabus + Textbook + Notes)</option>
+                                        <option value="syllabus_source">Syllabus Scope (syllabus_source)</option>
+                                        <option value="content_source">Textbook Content (content_source)</option>
+                                        <option value="supplementary">Supplementary (Notes / Past Papers)</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="ret-top-k">Results (top_k)</label>
+                                    <input
+                                        type="number"
+                                        id="ret-top-k"
+                                        name="top_k"
+                                        min="1"
+                                        max="25"
+                                        value="5"
+                                        required
+                                    />
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="ret-max-distance">Max Distance (Optional)</label>
+                                    <input
+                                        type="number"
+                                        id="ret-max-distance"
+                                        name="max_distance"
+                                        min="0"
+                                        max="2"
+                                        step="0.005"
+                                        placeholder="e.g., 0.175"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="retrieval-query-row">
+                                <div class="form-field retrieval-query-field">
+                                    <label for="ret-query">Search Query <span class="required">*</span></label>
+                                    <input
+                                        type="text"
+                                        id="ret-query"
+                                        name="query"
+                                        maxlength="1000"
+                                        placeholder="e.g., Define rational and irrational numbers"
+                                        required
+                                    />
+                                </div>
+                                <button type="submit" class="btn btn-primary" id="ret-search-btn">
+                                    Search Content
+                                </button>
+                            </div>
+                        </form>
+
+                        <div id="retrieval-loading" class="state-box" hidden style="margin-top: 14px;">
+                            Generating query embedding and searching ChromaDB...
+                        </div>
+
+                        <div id="retrieval-empty" class="state-box empty-state" hidden style="margin-top: 14px;">
+                            <p class="empty-title">No matching chunks found</p>
+                            <p class="empty-desc" id="retrieval-empty-desc">
+                                Try broadening your metadata filters or ensure documents have been indexed into ChromaDB.
+                            </p>
+                        </div>
+
+                        <div class="retrieval-results-list" id="retrieval-results-list" hidden></div>
+                    </section>
+                </section>
+
+                <section class="view-section" data-view-panel="question-bank" hidden>
+                    <div class="card placeholder-card">
+                        <span class="phase-pill">Planned for Phase 5</span>
+                        <h2>Question Bank</h2>
+                        <p>
+                            Semantic chunking, embeddings, and ChromaDB retrieval-augmented indexing
+                            for curriculum-aligned questions will be implemented in Phase 5.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- View: Template Library & Designer (Phase 7) -->
+                <section class="view-section" id="view-templates" data-view-panel="templates" hidden>
+                    <div class="card documents-header">
+                        <div>
+                            <span class="eyebrow">Phase 7 &middot; Institutional Presentation Engine</span>
+                            <h2>Examination Template Library</h2>
+                            <p>
+                                Browse protected system templates, customize layouts, track version history, and associate templates with papers.
+                            </p>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-primary" id="create-template-btn">
+                                Create Custom Template
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="templates-alert" class="alert" hidden role="status" aria-live="polite"></div>
+
+                    <!-- Filters -->
+                    <section class="card">
+                        <div class="templates-filter-grid">
+                            <div class="form-field">
+                                <label for="tpl-search-input">Search Templates</label>
+                                <input type="text" id="tpl-search-input" placeholder="Search by name, category, or description..." />
+                            </div>
+                            <div class="form-field">
+                                <label for="tpl-category-filter">Category</label>
+                                <select id="tpl-category-filter">
+                                    <option value="">All Categories</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="tpl-subject-filter">Subject</label>
+                                <select id="tpl-subject-filter">
+                                    <option value="">All Subjects</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="tpl-pattern-filter">Pattern</label>
+                                <select id="tpl-pattern-filter">
+                                    <option value="">All Patterns</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="tpl-type-filter">Source Type</label>
+                                <select id="tpl-type-filter">
+                                    <option value="">All Templates</option>
+                                    <option value="1">System Protected</option>
+                                    <option value="0">Custom Only</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-secondary" id="tpl-reset-filters-btn">
+                                Reset
+                            </button>
+                        </div>
+                    </section>
+
+                    <div id="templates-loading" class="state-box" hidden>
+                        Loading examination templates...
+                    </div>
+
+                    <div id="templates-empty" class="state-box empty-state" hidden>
+                        <p class="empty-title">No matching templates found</p>
+                        <p class="empty-desc">Adjust your search filters or create a custom examination template.</p>
+                    </div>
+
+                    <div id="templates-grid" class="templates-grid" hidden></div>
+
+                    <!-- Sample Template Preview Panel -->
+                    <section class="card detail-panel" id="template-preview-panel" hidden>
+                        <div class="card-header">
+                            <div>
+                                <h3 id="template-preview-title">Template Preview</h3>
+                                <p class="card-subtitle" id="template-preview-notice">
+                                    SAMPLE TEMPLATE PREVIEW — NOT A GENERATED EXAMINATION
+                                </p>
+                            </div>
+                            <button type="button" class="btn btn-ghost" id="close-template-preview-btn">
+                                Close Preview
+                            </button>
+                        </div>
+                        <div id="template-preview-container"></div>
+                    </section>
+
+                    <!-- Template Version History Panel -->
+                    <section class="card detail-panel" id="template-versions-panel" hidden>
+                        <div class="card-header">
+                            <h3 id="template-versions-title">Template Version History</h3>
+                            <button type="button" class="btn btn-ghost" id="close-template-versions-btn">
+                                Close History
+                            </button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Version</th>
+                                        <th>Created</th>
+                                        <th>Change Note</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="template-versions-tbody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Template Designer Panel -->
+                    <section class="card" id="template-designer-panel" hidden>
+                        <div class="card-header">
+                            <h3 id="template-designer-title">Template Designer</h3>
+                            <button type="button" class="btn btn-ghost" id="designer-cancel-btn">
+                                Cancel Editing
+                            </button>
+                        </div>
+                        <div class="designer-layout">
+                            <form id="template-designer-form" novalidate>
+                                <fieldset class="designer-fieldset">
+                                    <legend>Template Information</legend>
+                                    <div class="form-grid">
+                                        <div class="form-field form-field-wide">
+                                            <label for="designer-name">Template Name <span class="required">*</span></label>
+                                            <input type="text" id="designer-name" maxlength="120" required />
+                                        </div>
+                                        <div class="form-field form-field-wide">
+                                            <label for="designer-description">Description</label>
+                                            <textarea id="designer-description" rows="2" maxlength="500"></textarea>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-category">Category</label>
+                                            <select id="designer-category"></select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-pattern">Examination Pattern</label>
+                                            <select id="designer-pattern"></select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-subject">Applicable Subject</label>
+                                            <select id="designer-subject"></select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-class">Applicable Class</label>
+                                            <select id="designer-class"></select>
+                                        </div>
+                                        <div class="form-field form-field-wide">
+                                            <label for="designer-change-note">Version Change Note</label>
+                                            <input type="text" id="designer-change-note" maxlength="250" placeholder="e.g., Adjusted margins and enabled working space" />
+                                        </div>
+                                    </div>
+                                </fieldset>
+
+                                <fieldset class="designer-fieldset">
+                                    <legend>Page &amp; Margins (mm)</legend>
+                                    <div class="form-grid">
+                                        <div class="form-field">
+                                            <label for="designer-page-size">Page Size</label>
+                                            <select id="designer-page-size">
+                                                <option value="A4">A4</option>
+                                                <option value="Letter">Letter</option>
+                                                <option value="Legal">Legal</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-orientation">Orientation</label>
+                                            <select id="designer-orientation">
+                                                <option value="portrait">Portrait</option>
+                                                <option value="landscape">Landscape</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="form-grid-4 form-field-spaced">
+                                        <div class="form-field">
+                                            <label for="designer-margin-top">Top (5–50)</label>
+                                            <input type="number" id="designer-margin-top" min="5" max="50" value="20" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-margin-bottom">Bottom</label>
+                                            <input type="number" id="designer-margin-bottom" min="5" max="50" value="20" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-margin-left">Left</label>
+                                            <input type="number" id="designer-margin-left" min="5" max="50" value="20" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-margin-right">Right</label>
+                                            <input type="number" id="designer-margin-right" min="5" max="50" value="20" />
+                                        </div>
+                                    </div>
+                                </fieldset>
+
+                                <fieldset class="designer-fieldset">
+                                    <legend>Header &amp; Footer Visibility</legend>
+                                    <div class="checkbox-grid">
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-school-name" checked /> School Name</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-logo" checked /> School Logo</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-title" checked /> Exam Title</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-session" checked /> Academic Session</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-class" checked /> Class</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-subject" checked /> Subject</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-student-name" checked /> Student Name Field</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-roll-number" checked /> Roll Number Field</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-date" checked /> Date Field</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-time" checked /> Time Allowed</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-hdr-marks" checked /> Total Marks</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-ftr-page-number" checked /> Footer Page Number</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-ftr-school-name" /> Footer School Name</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-ftr-exam-id" checked /> Footer Layout Info</label>
+                                    </div>
+                                    <div class="form-field form-field-spaced">
+                                        <label for="designer-ftr-custom-text">Custom Footer Text</label>
+                                        <input type="text" id="designer-ftr-custom-text" maxlength="200" />
+                                    </div>
+                                </fieldset>
+
+                                <fieldset class="designer-fieldset">
+                                    <legend>Typography</legend>
+                                    <div class="form-grid-4">
+                                        <div class="form-field">
+                                            <label for="designer-font-family">Font Family</label>
+                                            <select id="designer-font-family">
+                                                <option value="serif">Serif (Classic)</option>
+                                                <option value="sans-serif">Sans-Serif</option>
+                                                <option value="urdu_nastaliq">Urdu Nastaliq</option>
+                                                <option value="monospace_mixed">CS Code Mixed</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-school-size">School Size (12–32)</label>
+                                            <input type="number" id="designer-school-size" min="12" max="32" value="18" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-heading-size">Heading Size (11–28)</label>
+                                            <input type="number" id="designer-heading-size" min="11" max="28" value="16" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-sec-heading-size">Section Size (10–24)</label>
+                                            <input type="number" id="designer-sec-heading-size" min="10" max="24" value="14" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-question-size">Question Size (9–18)</label>
+                                            <input type="number" id="designer-question-size" min="9" max="18" value="12" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-instruction-size">Instruction (8–16)</label>
+                                            <input type="number" id="designer-instruction-size" min="8" max="16" value="11" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-line-spacing">Line Spacing (1–2.5)</label>
+                                            <input type="number" id="designer-line-spacing" min="1.0" max="2.5" step="0.05" value="1.25" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-paragraph-spacing">Spacing (0–24)</label>
+                                            <input type="number" id="designer-paragraph-spacing" min="0" max="24" value="6" />
+                                        </div>
+                                    </div>
+                                </fieldset>
+
+                                <fieldset class="designer-fieldset">
+                                    <legend>Question Layouts</legend>
+                                    <div class="form-grid-3">
+                                        <div class="form-field">
+                                            <label for="designer-numbering-style">Numbering</label>
+                                            <select id="designer-numbering-style">
+                                                <option value="numeric">Numeric (Q1, Q2)</option>
+                                                <option value="alphabetic">Alphabetic (QA, QB)</option>
+                                                <option value="roman">Roman (QI, QII)</option>
+                                                <option value="urdu">Urdu (سوال ۱)</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-mcq-layout">MCQ Layout</label>
+                                            <select id="designer-mcq-layout">
+                                                <option value="two_column">Two Columns</option>
+                                                <option value="vertical">Vertical List</option>
+                                                <option value="inline_table">Inline 4-Col</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-short-layout">Short Questions</label>
+                                            <select id="designer-short-layout">
+                                                <option value="standard">Standard</option>
+                                                <option value="compact">Compact</option>
+                                                <option value="lined">Lined Writing Space</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-long-layout">Long Questions</label>
+                                            <select id="designer-long-layout">
+                                                <option value="standard">Standard</option>
+                                                <option value="structured">Structured Parts</option>
+                                                <option value="lined">Lined Writing Space</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-numerical-layout">Numerical</label>
+                                            <select id="designer-numerical-layout">
+                                                <option value="standard">Standard</option>
+                                                <option value="boxed_working">Boxed Working</option>
+                                                <option value="grid_table">Grid / Table</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-answer-line-count">Answer Lines (1–15)</label>
+                                            <input type="number" id="designer-answer-line-count" min="1" max="15" value="3" />
+                                        </div>
+                                    </div>
+                                    <div class="checkbox-grid form-field-spaced">
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-show-marks" checked /> Display Question Marks</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-show-sec-headings" checked /> Show Section Headings</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-answer-lines" /> Render Answer Lines</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-table-support" checked /> Support Data Tables</label>
+                                    </div>
+                                </fieldset>
+
+                                <fieldset class="designer-fieldset">
+                                    <legend>Subject-Specific Options &amp; Urdu RTL</legend>
+                                    <div class="form-grid-4">
+                                        <div class="form-field">
+                                            <label for="designer-urdu-direction">Urdu Direction</label>
+                                            <select id="designer-urdu-direction">
+                                                <option value="ltr">LTR (Default)</option>
+                                                <option value="rtl">RTL (Right-to-Left)</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-urdu-alignment">Urdu Alignment</label>
+                                            <select id="designer-urdu-alignment">
+                                                <option value="left">Left</option>
+                                                <option value="right">Right</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-urdu-numbering">Urdu Numbering</label>
+                                            <select id="designer-urdu-numbering">
+                                                <option value="numeric">Numeric</option>
+                                                <option value="urdu">Urdu Digits</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-urdu-scale">Urdu Scale (1–1.5)</label>
+                                            <input type="number" id="designer-urdu-scale" min="1.0" max="1.5" step="0.05" value="1.0" />
+                                        </div>
+                                    </div>
+                                    <div class="checkbox-grid form-field-spaced">
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-math-working" /> Math Working Space</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-math-formula" /> Math Formula Friendly</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-eng-comprehension" /> English Comprehension</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-eng-writing" /> English Writing Space</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-sci-diagram" /> Science Diagram Space</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-sci-table" checked /> Science Data Tables</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-cs-code" /> CS Code Blocks</label>
+                                        <label class="checkbox-item"><input type="checkbox" id="designer-cs-output" /> CS Output Questions</label>
+                                    </div>
+                                </fieldset>
+
+                                <fieldset class="designer-fieldset">
+                                    <legend>Template Branding Override</legend>
+                                    <label class="checkbox-item">
+                                        <input type="checkbox" id="designer-use-school-defaults" checked />
+                                        Use Global Alams Schooling Pakistan Branding Defaults
+                                    </label>
+                                    <div class="form-grid form-field-spaced">
+                                        <div class="form-field">
+                                            <label for="designer-custom-school-name">Override School Name (Optional)</label>
+                                            <input type="text" id="designer-custom-school-name" maxlength="160" />
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="designer-custom-footer-text">Override Footer Text (Optional)</label>
+                                            <input type="text" id="designer-custom-footer-text" maxlength="200" />
+                                        </div>
+                                    </div>
+                                </fieldset>
+
+                                <div class="action-buttons">
+                                    <button type="submit" class="btn btn-primary" id="designer-save-btn">
+                                        Create Custom Template
+                                    </button>
+                                </div>
+                            </form>
+
+                            <div>
+                                <p class="field-hint" style="margin-bottom: 8px;">
+                                    Live Designer Sample Preview (updates automatically; does not call LLM)
+                                </p>
+                                <div id="designer-live-preview-container"></div>
+                            </div>
+                        </div>
+                    </section>
+                </section>
+
+                <section class="view-section" data-view-panel="paper-editor" hidden>
+                    <div class="card placeholder-card">
+                        <span class="phase-pill">Planned for Phase 8</span>
+                        <h2>Paper Editor</h2>
+                        <p>
+                            AI-assisted question generation, section review, and question editing
+                            prior to export will be implemented in Phase 8.
+                        </p>
+                    </div>
+                </section>
+
+                <section class="view-section" data-view-panel="paper-history" hidden>
+                    <div class="card placeholder-card">
+                        <span class="phase-pill">Planned for Phase 9</span>
+                        <h2>Paper History &amp; Export</h2>
+                        <p>
+                            Completed examination paper archives along with formatted Word (DOCX)
+                            and PDF export will be implemented in Phase 9.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- View: School Branding Settings (Phase 7) -->
+                <section class="view-section" id="view-settings" data-view-panel="settings" hidden>
+                    <div class="page-intro card">
+                        <div>
+                            <span class="eyebrow">Phase 7 &middot; Institutional Identity</span>
+                            <h2>Alams Schooling Pakistan Branding Settings</h2>
+                            <p>
+                                Configure default institutional heading, campus address, academic session, footer text, and school logo across examination templates.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div id="branding-alert" class="alert" hidden role="status" aria-live="polite"></div>
+
+                    <div class="branding-layout">
+                        <form id="branding-form" class="card" novalidate>
+                            <div class="form-grid">
+                                <div class="form-field form-field-wide">
+                                    <label for="branding-school-name">School Name <span class="required">*</span></label>
+                                    <input type="text" id="branding-school-name" maxlength="160" value="ALAMS SCHOOLING PAKISTAN" required />
+                                </div>
+                                <div class="form-field form-field-wide">
+                                    <label for="branding-address">Campus Address</label>
+                                    <input type="text" id="branding-address" maxlength="300" placeholder="Optional school address" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="branding-contact">Contact Information</label>
+                                    <input type="text" id="branding-contact" maxlength="200" placeholder="Phone / Email / Website" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="branding-session">Default Academic Session</label>
+                                    <input type="text" id="branding-session" maxlength="50" placeholder="e.g. 2026-2027" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="branding-heading">Default Examination Heading</label>
+                                    <input type="text" id="branding-heading" maxlength="160" placeholder="e.g. Examination Paper" />
+                                </div>
+                                <div class="form-field">
+                                    <label for="branding-footer">Default Footer Text</label>
+                                    <input type="text" id="branding-footer" maxlength="200" placeholder="ALAMS SCHOOLING PAKISTAN" />
+                                </div>
+                            </div>
+                            <div class="action-buttons form-field-spaced">
+                                <button type="submit" class="btn btn-primary" id="branding-save-btn">
+                                    Save Branding Settings
+                                </button>
+                            </div>
+                        </form>
+
+                        <section class="card">
+                            <h3>School Logo</h3>
+                            <p class="card-subtitle">PNG, JPEG, or WEBP up to 2 MB (optional).</p>
+                            <div class="logo-preview-frame form-field-spaced">
+                                <img id="branding-logo-preview" alt="School Logo Preview" hidden />
+                                <div id="branding-logo-placeholder">No School Logo Uploaded<br />(Using Clean Placeholder)</div>
+                            </div>
+                            <div class="form-field">
+                                <label for="branding-logo-input">Select Raster Logo File</label>
+                                <input type="file" id="branding-logo-input" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+                            </div>
+                            <div class="action-buttons form-field-spaced">
+                                <button type="button" class="btn btn-secondary" id="branding-logo-upload-btn">
+                                    Upload / Replace Logo
+                                </button>
+                                <button type="button" class="btn btn-danger-outline" id="branding-logo-remove-btn" disabled>
+                                    Remove Logo
+                                </button>
+                            </div>
+                        </section>
+                    </div>
+
+                    <div class="page-intro card form-field-spaced">
+                        <div>
+                            <span class="eyebrow">Phase 8 &middot; Centralized Subject Management</span>
+                            <h2>Subject Catalog &amp; Class Availability</h2>
+                            <p>
+                                Confirm which subjects are taught in each class and adjust subject language or RTL/LTR defaults. Optional PCTB suggestions are never applied automatically until saved by the administrator.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div id="subject-admin-alert" class="alert" hidden role="status" aria-live="polite"></div>
+
+                    <div class="subject-admin-layout">
+                        <section class="card">
+                            <h3>Configure Subjects for a Class</h3>
+                            <p class="card-subtitle">
+                                Only subjects checked and saved here appear for document upload, configuration, generation, and validation.
+                            </p>
+                            <div class="form-field form-field-spaced">
+                                <label for="subject-admin-class-select">Select Class</label>
+                                <select id="subject-admin-class-select">
+                                    <option value="">Loading classes...</option>
+                                </select>
+                            </div>
+                            <p id="subject-admin-class-summary" class="field-hint"></p>
+                            <div id="subject-admin-checklist" class="subject-checklist-grid form-field-spaced"></div>
+                            <div class="action-buttons form-field-spaced">
+                                <button type="button" class="btn btn-primary" id="subject-admin-save-class-btn">
+                                    Save Class Subjects
+                                </button>
+                                <button type="button" class="btn btn-secondary" id="subject-admin-preview-suggested-btn">
+                                    Preview Suggested PCTB Mapping
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="card">
+                            <h3>Centralized Subject Settings</h3>
+                            <p class="card-subtitle">
+                                Edit display names, default language, text direction (LTR/RTL), and active availability across all classes.
+                            </p>
+                            <div class="table-wrap form-field-spaced">
+                                <table class="data-table subject-admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Subject (Code)</th>
+                                            <th>Display Name</th>
+                                            <th>Language</th>
+                                            <th>Direction</th>
+                                            <th>Active</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="subject-admin-table-body">
+                                        <tr>
+                                            <td colspan="6" class="text-muted">Loading subjects...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/dashboard.js"></script>
+    <script src="js/paper_viewer.js"></script>
+    <script src="js/templates.js"></script>
+    <script src="js/branding.js"></script>
+    <script src="js/subjects_admin.js"></script>
+    <script src="js/generator.js"></script>
+    <script src="js/documents.js"></script>
+    <script src="js/retrieval.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

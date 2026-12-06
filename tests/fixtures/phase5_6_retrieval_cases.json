@@ -1,0 +1,168 @@
+{
+  "metadata": {
+    "phase": "5.6",
+    "description": "Evaluation dataset for ExamCraft AI semantic retrieval against Class 9 Mathematics Document ID 2 (Class_9_Mathematics_Definitions (2).pdf).",
+    "target_document": {
+      "document_id": 2,
+      "filename": "Class_9_Mathematics_Definitions (2).pdf",
+      "class_id": 9,
+      "subject_id": 1,
+      "curriculum_id": 1,
+      "document_type": "Notes",
+      "document_role": "supplementary",
+      "chunk_count": 63
+    },
+    "real_syllabus_available": false,
+    "real_textbook_available": false
+  },
+  "relevant_queries": [
+    {
+      "id": "rel_01",
+      "query": "Define rational numbers.",
+      "unit": "Unit 1: Real Numbers",
+      "expected_relevant_chunks": ["doc_2_chunk_1", "doc_2_chunk_2", "doc_2_chunk_5"]
+    },
+    {
+      "id": "rel_02",
+      "query": "What are irrational numbers?",
+      "unit": "Unit 1: Real Numbers",
+      "expected_relevant_chunks": ["doc_2_chunk_1", "doc_2_chunk_2", "doc_2_chunk_3", "doc_2_chunk_4"]
+    },
+    {
+      "id": "rel_03",
+      "query": "Explain common and natural logarithms.",
+      "unit": "Unit 2: Logarithms",
+      "expected_relevant_chunks": ["doc_2_chunk_7", "doc_2_chunk_8", "doc_2_chunk_10"]
+    },
+    {
+      "id": "rel_04",
+      "query": "What is an antilogarithm?",
+      "unit": "Unit 2: Logarithms",
+      "expected_relevant_chunks": ["doc_2_chunk_9", "doc_2_chunk_10"]
+    },
+    {
+      "id": "rel_05",
+      "query": "Explain characteristic and mantissa of a logarithm.",
+      "unit": "Unit 2: Logarithms",
+      "expected_relevant_chunks": ["doc_2_chunk_8", "doc_2_chunk_9"]
+    },
+    {
+      "id": "rel_06",
+      "query": "Define proper and improper subsets.",
+      "unit": "Unit 3: Sets and Functions",
+      "expected_relevant_chunks": ["doc_2_chunk_13", "doc_2_chunk_14"]
+    },
+    {
+      "id": "rel_07",
+      "query": "How are HCF and LCM related to two polynomials?",
+      "unit": "Unit 4: Factorization and Algebraic Manipulation",
+      "expected_relevant_chunks": ["doc_2_chunk_16", "doc_2_chunk_17", "doc_2_chunk_18"]
+    },
+    {
+      "id": "rel_08",
+      "query": "What is the slope or gradient of a line?",
+      "unit": "Unit 7: Coordinate Geometry",
+      "expected_relevant_chunks": ["doc_2_chunk_30", "doc_2_chunk_31"]
+    },
+    {
+      "id": "rel_09",
+      "query": "Define centroid and orthocentre of a triangle.",
+      "unit": "Unit 11: Loci and Construction",
+      "expected_relevant_chunks": ["doc_2_chunk_39", "doc_2_chunk_40", "doc_2_chunk_41", "doc_2_chunk_42"]
+    },
+    {
+      "id": "rel_10",
+      "query": "What is the difference between discrete and continuous data?",
+      "unit": "Unit 12: Information Handling",
+      "expected_relevant_chunks": ["doc_2_chunk_46", "doc_2_chunk_47"]
+    },
+    {
+      "id": "rel_11",
+      "query": "Define arithmetic mean, median, and mode.",
+      "unit": "Unit 12: Information Handling",
+      "expected_relevant_chunks": ["doc_2_chunk_50", "doc_2_chunk_51", "doc_2_chunk_53", "doc_2_chunk_54", "doc_2_chunk_55"]
+    },
+    {
+      "id": "rel_12",
+      "query": "Define probability and sample space.",
+      "unit": "Unit 13: Probability",
+      "expected_relevant_chunks": ["doc_2_chunk_55", "doc_2_chunk_56", "doc_2_chunk_57", "doc_2_chunk_58"]
+    }
+  ],
+  "irrelevant_queries": [
+    {
+      "id": "irr_01",
+      "query": "Explain photosynthesis in plants.",
+      "domain": "Biology",
+      "expected_relevant_chunks": []
+    },
+    {
+      "id": "irr_02",
+      "query": "Describe the human digestive system.",
+      "domain": "Biology",
+      "expected_relevant_chunks": []
+    },
+    {
+      "id": "irr_03",
+      "query": "What is Newton's second law of motion?",
+      "domain": "Physics",
+      "expected_relevant_chunks": []
+    },
+    {
+      "id": "irr_04",
+      "query": "Explain the structure of a plant cell.",
+      "domain": "Biology",
+      "expected_relevant_chunks": []
+    },
+    {
+      "id": "irr_05",
+      "query": "Describe covalent and ionic chemical bonding.",
+      "domain": "Chemistry",
+      "expected_relevant_chunks": []
+    },
+    {
+      "id": "irr_06",
+      "query": "What caused the Industrial Revolution in Europe?",
+      "domain": "History",
+      "expected_relevant_chunks": []
+    }
+  ],
+  "ambiguous_queries": [
+    {
+      "id": "amb_01",
+      "query": "Explain numbers.",
+      "ambiguity_note": "Matches real/rational/irrational numbers, scientific notation, or general numerical examples."
+    },
+    {
+      "id": "amb_02",
+      "query": "Define a function.",
+      "ambiguity_note": "Matches Unit 10 Graphs of Functions (doc_2_chunk_34..36) as well as Unit 3 smart-syllabus exclusion note (doc_2_chunk_15..16)."
+    },
+    {
+      "id": "amb_03",
+      "query": "What is a formula?",
+      "ambiguity_note": "No subject/topic specified; formulas appear in LCM, midpoint, mean/median/mode, and probability."
+    },
+    {
+      "id": "amb_04",
+      "query": "Explain the chapter.",
+      "ambiguity_note": "Completely underspecified query lacking any mathematics unit or concept."
+    },
+    {
+      "id": "amb_05",
+      "query": "What is a set?",
+      "ambiguity_note": "Primarily Unit 3 Sets (doc_2_chunk_11..15) vs set of real numbers or locus set of points."
+    }
+  ],
+  "out_of_syllabus_scenarios": [
+    {
+      "id": "oos_01",
+      "status": "unverified_on_real_syllabus_doc",
+      "reason": "No dedicated Syllabus document (document_role='syllabus_source') exists in database/examcraft.db yet. Document ID 2 does contain inline notes excluding binary relations & functions (3.3), square root of algebraic expression (4.4), and feasible solutions (5.3) from the 2027 smart syllabus.",
+      "simulated_fixture_topics": [
+        "Binary relations and functions (section 3.3)",
+        "Feasible solutions in linear inequalities (section 5.3)"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,336 @@
+/* Phase 7 — Examination Templates, Designer, Preview, and School Branding */
+
+.templates-filter-grid {
+    display: grid;
+    grid-template-columns: 2fr repeat(4, minmax(130px, 1fr)) auto;
+    gap: 12px;
+    align-items: end;
+}
+
+.templates-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 16px;
+}
+
+.template-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    background-color: var(--surface);
+}
+
+.template-card.is-inactive {
+    opacity: 0.72;
+    background-color: var(--surface-subtle);
+}
+
+.template-card-badges {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.badge-system {
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.badge-custom {
+    background-color: #f5f3ff;
+    color: #6d28d9;
+    border: 1px solid #ddd6fe;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.badge-inactive {
+    background-color: var(--warn-bg);
+    color: var(--warn-text);
+    border: 1px solid var(--warn-border);
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.template-card-meta {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin: 4px 0 0;
+}
+
+.template-card-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+}
+
+.designer-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.designer-fieldset {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    margin: 0 0 14px;
+}
+
+.designer-fieldset legend {
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 0 6px;
+}
+
+.checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 8px 12px;
+}
+
+.checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.86rem;
+    cursor: pointer;
+}
+
+.checkbox-item input[type="checkbox"] {
+    width: auto;
+}
+
+/* Template-aware formatted paper sheet rules */
+.paper-sheet.is-landscape {
+    max-width: 100%;
+}
+
+.paper-sheet.is-rtl {
+    direction: rtl;
+    text-align: right;
+}
+
+.paper-sheet.font-urdu {
+    font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Tahoma", serif;
+}
+
+.paper-sheet.font-serif {
+    font-family: Georgia, "Times New Roman", serif;
+}
+
+.paper-sheet.font-sans-serif {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.paper-sheet.font-monospace_mixed {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.paper-school-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+}
+
+.paper-logo-box {
+    width: 58px;
+    height: 58px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: var(--surface-subtle);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.paper-logo-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.student-fields-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+    font-size: 0.86rem;
+}
+
+.answer-writing-lines {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.answer-writing-line {
+    border-bottom: 1px solid #cbd5e1;
+    height: 14px;
+}
+
+.subject-helper-box {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px dashed #94a3b8;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    background-color: #f8fafc;
+}
+
+.paper-footer-block {
+    margin-top: 22px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.mcq-options-list.layout-vertical {
+    grid-template-columns: 1fr;
+}
+
+.mcq-options-list.layout-inline_table {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Branding Logo Manager */
+.branding-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.7fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.logo-preview-frame {
+    width: 160px;
+    height: 160px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--surface-subtle);
+    overflow: hidden;
+    margin-bottom: 12px;
+    text-align: center;
+    padding: 10px;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+
+.logo-preview-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.template-selector-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.template-selector-row select {
+    flex: 1;
+    min-width: 240px;
+}
+
+@media (max-width: 1020px) {
+    .templates-filter-grid,
+    .designer-layout,
+    .branding-layout,
+    .subject-admin-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Phase 8.1 Subject & Class-Subject Admin UI */
+.subject-admin-layout {
+    display: grid;
+    grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.3fr);
+    gap: 20px;
+    align-items: start;
+    margin-top: 16px;
+}
+
+.subject-checklist-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px;
+}
+
+.subject-check-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background-color: var(--surface-subtle);
+    cursor: pointer;
+}
+
+.subject-check-card.is-inactive {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.subject-check-card input[type="checkbox"] {
+    margin-top: 3px;
+}
+
+.subject-check-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.88rem;
+}
+
+.subject-check-badges {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.subject-admin-table input[type="text"],
+.subject-admin-table select {
+    width: 100%;
+    min-width: 100px;
+    padding: 6px 8px;
+    font-size: 0.86rem;
+}

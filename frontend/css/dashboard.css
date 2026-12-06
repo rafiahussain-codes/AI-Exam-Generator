@@ -1,0 +1,63 @@
+.welcome-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.welcome-copy {
+    max-width: 62ch;
+}
+
+.welcome-copy h2 {
+    margin: 0 0 6px;
+    font-size: 1.35rem;
+}
+
+.welcome-copy p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.94rem;
+}
+
+.welcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px;
+}
+
+.stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.stat-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.stat-value {
+    font-size: 1.85rem;
+    line-height: 1.15;
+    color: var(--text);
+}
+
+.stat-note {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.activity-submeta {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
