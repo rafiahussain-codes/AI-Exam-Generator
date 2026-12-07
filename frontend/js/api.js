@@ -64,6 +64,11 @@
             `/api/papers/${encodeURIComponent(id)}/proposals/${encodeURIComponent(uid)}/accept`,
         paperProposalReject: (id, uid) =>
             `/api/papers/${encodeURIComponent(id)}/proposals/${encodeURIComponent(uid)}/reject`,
+        paperExportPreview: (id) => `/api/papers/${encodeURIComponent(id)}/export/preview`,
+        paperExport: (id) => `/api/papers/${encodeURIComponent(id)}/export`,
+        paperExports: (id) => `/api/papers/${encodeURIComponent(id)}/exports`,
+        paperExportDownload: (id, uid) =>
+            `/api/papers/${encodeURIComponent(id)}/exports/${encodeURIComponent(uid)}/download`,
     };
 
     class ApiClientError extends Error {
@@ -187,6 +192,8 @@
         getExaminationPatterns: () => requestJson(ENDPOINTS.examinationPatterns),
         createPaperConfiguration: (data) =>
             requestJson(ENDPOINTS.paperConfigurations, { method: "POST", body: data }),
+        updatePaperConfiguration: (id, data) =>
+            requestJson(ENDPOINTS.paperConfigurationById(id), { method: "PUT", body: data }),
         listPaperConfigurations: () => requestJson(ENDPOINTS.paperConfigurations),
         getPaperConfiguration: (id) =>
             requestJson(ENDPOINTS.paperConfigurationById(id)),
@@ -393,5 +400,54 @@
                 method: "POST",
                 body: {},
             }),
+        previewPaperExport: (id, data) =>
+            requestJson(ENDPOINTS.paperExportPreview(id), {
+                method: "POST",
+                body: data,
+                timeoutMs: RETRIEVAL_TIMEOUT_MS,
+            }),
+        exportPaper: (id, data) =>
+            requestJson(ENDPOINTS.paperExport(id), {
+                method: "POST",
+                body: data,
+                timeoutMs: RETRIEVAL_TIMEOUT_MS,
+            }),
+        listPaperExports: (id) => requestJson(ENDPOINTS.paperExports(id)),
+        getPaperExportDownloadUrl: (id, uid) =>
+            `${API_BASE_URL}${ENDPOINTS.paperExportDownload(id, uid)}`,
+        downloadPaperExport: async (id, uid, fallbackFilename = "examcraft_export") => {
+            const url = `${API_BASE_URL}${ENDPOINTS.paperExportDownload(id, uid)}`;
+            const response = await fetch(url, { method: "GET" });
+            if (!response.ok) {
+                let errMsg = `Download failed (HTTP ${response.status}).`;
+                try {
+                    const errJson = await response.json();
+                    if (errJson && errJson.message) errMsg = errJson.message;
+                } catch {
+                    // ignore non-JSON error
+                }
+                throw new ApiClientError(errMsg, { status: response.status });
+            }
+            const blob = await response.blob();
+            let filename = fallbackFilename;
+            const cd = response.headers.get("Content-Disposition") || "";
+            const match = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(cd);
+            if (match && match[1]) {
+                filename = decodeURIComponent(match[1].replace(/\"/g, "").trim());
+            }
+            const blobUrl = window.URL.createObjectURL(blob);
+            try {
+                const a = document.createElement("a");
+                a.href = blobUrl;
+                a.download = filename;
+                a.style.display = "none";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            } finally {
+                window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1500);
+            }
+            return { filename, size: blob.size };
+        },
     };
 })();

@@ -644,6 +644,124 @@ def _migration_010_phase9_export_and_page_count(conn: sqlite3.Connection) -> Non
     )
 
 
+def _migration_011_phase9_optional_marks(conn: sqlite3.Connection) -> None:
+    """Allow NULL total_marks on paper_configurations and generated_papers while preserving > 0 check."""
+    fk_was_on = int(conn.execute("PRAGMA foreign_keys;").fetchone()[0])
+    conn.execute("PRAGMA foreign_keys = OFF;")
+    try:
+        conn.executescript(
+            """
+            DROP TABLE IF EXISTS paper_configurations_v11;
+            CREATE TABLE paper_configurations_v11 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                academic_session TEXT NOT NULL,
+                class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
+                subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT,
+                curriculum_id INTEGER NOT NULL REFERENCES curricula(id) ON DELETE RESTRICT,
+                pattern_id INTEGER NOT NULL REFERENCES examination_patterns(id) ON DELETE RESTRICT,
+                total_marks INTEGER CHECK (total_marks IS NULL OR total_marks > 0),
+                time_allowed_minutes INTEGER NOT NULL CHECK (time_allowed_minutes > 0),
+                difficulty_level TEXT NOT NULL CHECK (difficulty_level IN ('Easy', 'Medium', 'Hard', 'Mixed')),
+                mcq_count INTEGER NOT NULL DEFAULT 0 CHECK (mcq_count >= 0),
+                short_question_count INTEGER NOT NULL DEFAULT 0 CHECK (short_question_count >= 0),
+                long_question_count INTEGER NOT NULL DEFAULT 0 CHECK (long_question_count >= 0),
+                instructions TEXT NOT NULL DEFAULT '',
+                selected_chapter_ids TEXT NOT NULL DEFAULT '[]',
+                template_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'ready', 'generated', 'archived')),
+                created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+                updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+                template_version_number INTEGER,
+                custom_instructions TEXT NOT NULL DEFAULT '',
+                target_a4_pages INTEGER DEFAULT NULL CHECK (target_a4_pages IS NULL OR (target_a4_pages BETWEEN 1 AND 6)),
+                FOREIGN KEY (class_id, subject_id)
+                    REFERENCES class_subjects(class_id, subject_id)
+                    ON DELETE RESTRICT
+            );
+
+            INSERT INTO paper_configurations_v11 (
+                id, title, academic_session, class_id, subject_id, curriculum_id, pattern_id,
+                total_marks, time_allowed_minutes, difficulty_level, mcq_count,
+                short_question_count, long_question_count, instructions, selected_chapter_ids,
+                template_id, status, created_at, updated_at, template_version_number,
+                custom_instructions, target_a4_pages
+            )
+            SELECT
+                id, title, academic_session, class_id, subject_id, curriculum_id, pattern_id,
+                total_marks, time_allowed_minutes, difficulty_level, mcq_count,
+                short_question_count, long_question_count, instructions, selected_chapter_ids,
+                template_id, status, created_at, updated_at, template_version_number,
+                custom_instructions, target_a4_pages
+            FROM paper_configurations;
+
+            DROP TABLE paper_configurations;
+            ALTER TABLE paper_configurations_v11 RENAME TO paper_configurations;
+
+            CREATE INDEX IF NOT EXISTS idx_paper_configurations_created_at
+                ON paper_configurations(created_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_paper_configurations_status
+                ON paper_configurations(status);
+
+            DROP TABLE IF EXISTS generated_papers_v11;
+            CREATE TABLE generated_papers_v11 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                paper_uid TEXT NOT NULL UNIQUE,
+                generation_id TEXT UNIQUE,
+                configuration_id INTEGER REFERENCES paper_configurations(id) ON DELETE SET NULL,
+                class_id INTEGER REFERENCES classes(id) ON DELETE RESTRICT,
+                subject_id INTEGER REFERENCES subjects(id) ON DELETE RESTRICT,
+                curriculum_id INTEGER REFERENCES curricula(id) ON DELETE RESTRICT,
+                examination_pattern_id INTEGER REFERENCES examination_patterns(id) ON DELETE RESTRICT,
+                template_id INTEGER REFERENCES paper_templates(id) ON DELETE SET NULL,
+                template_version_number INTEGER,
+                title TEXT NOT NULL,
+                academic_session TEXT NOT NULL DEFAULT '',
+                total_marks INTEGER CHECK (total_marks IS NULL OR total_marks > 0),
+                time_allowed INTEGER NOT NULL CHECK (time_allowed > 0),
+                current_revision_number INTEGER NOT NULL DEFAULT 1 CHECK (current_revision_number >= 1),
+                status TEXT NOT NULL DEFAULT 'draft_review' CHECK (
+                    status IN ('draft_review', 'needs_fixes', 'ready_for_export')
+                ),
+                is_export_ready INTEGER NOT NULL DEFAULT 0 CHECK (is_export_ready IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+                updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+                target_a4_pages INTEGER DEFAULT NULL CHECK (target_a4_pages IS NULL OR (target_a4_pages BETWEEN 1 AND 6))
+            );
+
+            INSERT INTO generated_papers_v11 (
+                id, paper_uid, generation_id, configuration_id, class_id, subject_id,
+                curriculum_id, examination_pattern_id, template_id, template_version_number,
+                title, academic_session, total_marks, time_allowed, current_revision_number,
+                status, is_export_ready, created_at, updated_at, target_a4_pages
+            )
+            SELECT
+                id, paper_uid, generation_id, configuration_id, class_id, subject_id,
+                curriculum_id, examination_pattern_id, template_id, template_version_number,
+                title, academic_session, total_marks, time_allowed, current_revision_number,
+                status, is_export_ready, created_at, updated_at, target_a4_pages
+            FROM generated_papers;
+
+            DROP TABLE generated_papers;
+            ALTER TABLE generated_papers_v11 RENAME TO generated_papers;
+
+            CREATE INDEX IF NOT EXISTS idx_generated_papers_class_subject
+                ON generated_papers(class_id, subject_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_generated_papers_status
+                ON generated_papers(status, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_generated_papers_config_id
+                ON generated_papers(configuration_id);
+            """
+        )
+    finally:
+        if fk_was_on:
+            conn.execute("PRAGMA foreign_keys = ON;")
+
+    violations = conn.execute("PRAGMA foreign_key_check;").fetchall()
+    if violations:
+        raise RuntimeError(f"Foreign key check failed after Migration 011: {violations}")
+
+
 MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (1, "phase3_initial_schema", _migration_001_phase3_initial_schema),
     (2, "phase4_document_management", _migration_002_phase4_document_management),
@@ -655,6 +773,7 @@ MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (8, "phase8_paper_persistence_and_revisions", _migration_008_phase8_paper_persistence_and_revisions),
     (9, "phase8_editor_proposals_and_change_sources", _migration_009_phase8_editor_proposals_and_change_sources),
     (10, "phase9_export_and_page_count", _migration_010_phase9_export_and_page_count),
+    (11, "phase9_optional_marks", _migration_011_phase9_optional_marks),
 ]
 
 

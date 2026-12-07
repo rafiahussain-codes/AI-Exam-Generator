@@ -246,9 +246,13 @@
     }
 
     function computeBlueprintMarksPreview(configSnapshot, options = {}) {
-        const totalMarks = configSnapshot && configSnapshot.total_marks !== undefined
-            ? Number(configSnapshot.total_marks)
-            : null;
+        const totalMarks =
+            configSnapshot &&
+            configSnapshot.total_marks !== undefined &&
+            configSnapshot.total_marks !== null &&
+            String(configSnapshot.total_marks).trim() !== ""
+                ? Number(configSnapshot.total_marks)
+                : null;
         const sectionMarks = options.sectionMarks || {};
         const customSectionsText = String(options.customSectionsText || "").trim();
 
@@ -444,6 +448,198 @@
         };
     }
 
+    function buildA4PageFooter(vm, pageNumber, totalPages) {
+        const footer = createEl("footer", "paper-footer-block");
+        const leftFooterParts = [];
+        if (vm.footer.showSchoolName) leftFooterParts.push(vm.schoolName);
+        if (vm.footer.customText) leftFooterParts.push(vm.footer.customText);
+        if (vm.footer.showExamIdentifier) {
+            leftFooterParts.push(`${vm.pageSize} · ${vm.orientation}`);
+        }
+        footer.appendChild(createEl("span", "", leftFooterParts.join(" | ") || vm.schoolName));
+        footer.appendChild(
+            createEl("span", "paper-page-number", vm.footer.showPageNumber ? `Page ${pageNumber} of ${totalPages}` : "")
+        );
+        return footer;
+    }
+
+    function buildA4ContinuationHeader(paper) {
+        const cont = createEl("div", "paper-continuation-header");
+        const titleTxt = (paper && paper.examination_title) || "Examination Paper";
+        const subjTxt = (paper && paper.subject_name) || "";
+        cont.appendChild(createEl("strong", "", titleTxt));
+        if (subjTxt) {
+            cont.appendChild(createEl("span", "", subjTxt));
+        }
+        return cont;
+    }
+
+    function measureNodeOuterHeight(node) {
+        const rect = node.getBoundingClientRect();
+        const cs = window.getComputedStyle(node);
+        const mt = parseFloat(cs.marginTop) || 0;
+        const mb = parseFloat(cs.marginBottom) || 0;
+        return Math.ceil(rect.height + mt + mb);
+    }
+
+    function paginateAndRenderA4Sheets(container, cfg) {
+        const {
+            paper,
+            vm,
+            sheetClasses,
+            sheetStyle,
+            page1TopNodes,
+            flowEntries,
+            targetA4Pages,
+        } = cfg;
+
+        const maxTier = targetA4Pages && targetA4Pages >= 1 && targetA4Pages <= 6 ? 2 : 0;
+        let bestPages = null;
+        let bestTier = 0;
+
+        for (let tier = 0; tier <= maxTier; tier++) {
+            const sandbox = createEl("div", "paper-pages-stack");
+            sandbox.style.position = "fixed";
+            sandbox.style.left = "-99999px";
+            sandbox.style.top = "0";
+            sandbox.style.visibility = "hidden";
+            sandbox.style.pointerEvents = "none";
+            sandbox.style.zIndex = "-1";
+
+            const tierClasses = [...sheetClasses, "a4-page-sheet"];
+            if (tier > 0) tierClasses.push(`compact-tier-${tier}`);
+            const probeSheet = createEl("article", tierClasses.join(" "));
+            Object.assign(probeSheet.style, sheetStyle);
+            if (vm.subjectOptions.isRtl) {
+                probeSheet.dir = "rtl";
+                probeSheet.style.textAlign = vm.subjectOptions.alignment;
+            }
+
+            const probeContent = createEl("div", "paper-page-content");
+            const probeTopWrap = createEl("div", "paper-page-top-probe");
+            page1TopNodes.forEach((n) => probeTopWrap.appendChild(n));
+            const probeContHeader = buildA4ContinuationHeader(paper);
+            const probeBody = createEl("div", "paper-page-body");
+            flowEntries.forEach((entry) => probeBody.appendChild(entry.node));
+            const probeFooter = buildA4PageFooter(vm, 1, 1);
+
+            probeContent.append(probeTopWrap, probeContHeader, probeBody);
+            probeSheet.append(probeContent, probeFooter);
+            sandbox.appendChild(probeSheet);
+            document.body.appendChild(sandbox);
+
+            const sheetRect = probeSheet.getBoundingClientRect();
+            const sheetCs = window.getComputedStyle(probeSheet);
+            const padV = (parseFloat(sheetCs.paddingTop) || 0) + (parseFloat(sheetCs.paddingBottom) || 0);
+            const usableSheetH = Math.max(200, sheetRect.height - padV);
+            const footerH = measureNodeOuterHeight(probeFooter);
+            const page1TopH = measureNodeOuterHeight(probeTopWrap);
+            const contHeaderH = measureNodeOuterHeight(probeContHeader);
+            const heights = flowEntries.map((entry) => measureNodeOuterHeight(entry.node));
+
+            document.body.removeChild(sandbox);
+
+            const page1Capacity = Math.max(120, usableSheetH - page1TopH - footerH - 8);
+            const nextPageCapacity = Math.max(120, usableSheetH - contHeaderH - footerH - 8);
+
+            const pages = [[]];
+            let currentH = 0;
+            let currentCap = page1Capacity;
+
+            for (let i = 0; i < flowEntries.length; i++) {
+                const entry = flowEntries[i];
+                const h = heights[i];
+                const curPage = pages[pages.length - 1];
+
+                // Keep section header paired with its first question so headings are never orphaned
+                let requiredH = h;
+                if (
+                    entry.kind === "section_header" &&
+                    i + 1 < flowEntries.length &&
+                    flowEntries[i + 1].kind === "question"
+                ) {
+                    requiredH += heights[i + 1];
+                }
+
+                const forceBreak = Boolean(entry.pageBreakBefore) && curPage.length > 0;
+                const overflows = curPage.length > 0 && currentH + requiredH > currentCap;
+
+                if (forceBreak || overflows) {
+                    pages.push([entry]);
+                    currentH = h;
+                    currentCap = nextPageCapacity;
+                } else {
+                    curPage.push(entry);
+                    currentH += h;
+                }
+            }
+
+            bestPages = pages;
+            bestTier = tier;
+            if (!targetA4Pages || pages.length <= targetA4Pages) {
+                break;
+            }
+        }
+
+        const totalPages = bestPages.length;
+        const bar = createEl("div", "paper-pagination-bar");
+        const leftInfo = createEl(
+            "span",
+            "",
+            `A4 Page-Wise Preview: ${totalPages} ${totalPages === 1 ? "Page" : "Pages"}`
+        );
+        const pill = createEl("span", "pagination-status-pill");
+        if (targetA4Pages && targetA4Pages >= 1 && targetA4Pages <= 6) {
+            if (totalPages <= targetA4Pages) {
+                pill.classList.add("is-met");
+                pill.textContent = `Target: ${targetA4Pages} A4 Pages — Target Met`;
+            } else {
+                pill.classList.add("is-over");
+                pill.textContent = `Target: ${targetA4Pages} A4 Pages — ${totalPages} Pages Required (No Content Removed)`;
+            }
+        } else {
+            pill.textContent = "Automatic Pagination";
+        }
+        bar.append(leftInfo, pill);
+
+        const stack = createEl("div", "paper-pages-stack");
+        stack.dataset.pageCount = String(totalPages);
+        if (targetA4Pages) {
+            stack.dataset.targetPages = String(targetA4Pages);
+        }
+
+        const finalClasses = [...sheetClasses, "a4-page-sheet"];
+        if (bestTier > 0) finalClasses.push(`compact-tier-${bestTier}`);
+
+        bestPages.forEach((entries, idx) => {
+            const pageNum = idx + 1;
+            const sheet = createEl("article", finalClasses.join(" "));
+            sheet.dataset.pageNumber = String(pageNum);
+            sheet.dataset.totalPages = String(totalPages);
+            Object.assign(sheet.style, sheetStyle);
+            if (vm.subjectOptions.isRtl) {
+                sheet.dir = "rtl";
+                sheet.style.textAlign = vm.subjectOptions.alignment;
+            }
+
+            const content = createEl("div", "paper-page-content");
+            if (idx === 0) {
+                page1TopNodes.forEach((n) => content.appendChild(n));
+            } else {
+                content.appendChild(buildA4ContinuationHeader(paper));
+            }
+            const body = createEl("div", "paper-page-body");
+            entries.forEach((e) => body.appendChild(e.node));
+            content.appendChild(body);
+
+            const footer = buildA4PageFooter(vm, pageNum, totalPages);
+            sheet.append(content, footer);
+            stack.appendChild(sheet);
+        });
+
+        container.replaceChildren(bar, stack);
+    }
+
     function applyTemplatePresentation(paper, templateObj, brandingObj, blueprint, container, options = {}) {
         container.replaceChildren();
         const vm = resolvePresentationViewModel(templateObj, brandingObj);
@@ -467,13 +663,12 @@
         if (vm.orientation === "landscape") sheetClasses.push("is-landscape");
         if (vm.subjectOptions.isRtl) sheetClasses.push("is-rtl");
 
-        const sheet = createEl("article", sheetClasses.join(" "));
-        sheet.style.padding = `${vm.margins.top}px ${vm.margins.right}px ${vm.margins.bottom}px ${vm.margins.left}px`;
-        sheet.style.lineHeight = String(vm.typography.lineSpacing);
-        if (vm.subjectOptions.isRtl) {
-            sheet.dir = "rtl";
-            sheet.style.textAlign = vm.subjectOptions.alignment;
-        }
+        const sheetStyle = {
+            padding: `${vm.margins.top}px ${vm.margins.right}px ${vm.margins.bottom}px ${vm.margins.left}px`,
+            lineHeight: String(vm.typography.lineSpacing),
+        };
+        const page1TopNodes = [];
+        const flowEntries = [];
 
         if (options.isSamplePreview) {
             const samplePill = createEl(
@@ -482,7 +677,7 @@
                 `SAMPLE TEMPLATE PREVIEW — NOT A GENERATED EXAMINATION (${vm.templateName}${vm.templateVersion ? ` v${vm.templateVersion}` : ""})`
             );
             samplePill.style.marginBottom = "14px";
-            sheet.appendChild(samplePill);
+            page1TopNodes.push(samplePill);
         }
 
         const header = createEl("header", "paper-header-block");
@@ -533,9 +728,9 @@
         }
         metaRow.appendChild(createEl("span", "", `Curriculum: ${paper.curriculum || "-"}`));
         metaRow.appendChild(createEl("span", "", `Pattern: ${paper.examination_pattern || "-"}`));
-        if (vm.header.showTotalMarks) {
-            metaRow.appendChild(createEl("span", "", `Total Marks (Attempted): ${paper.total_marks ?? "-"}`));
-            if (blueprint && blueprint.total_printed_marks !== undefined && blueprint.total_printed_marks !== paper.total_marks) {
+        if (vm.header.showTotalMarks && paper.total_marks !== null && paper.total_marks !== undefined) {
+            metaRow.appendChild(createEl("span", "", `Total Marks (Attempted): ${paper.total_marks}`));
+            if (blueprint && blueprint.total_printed_marks !== undefined && blueprint.total_printed_marks !== null && blueprint.total_printed_marks !== paper.total_marks) {
                 metaRow.appendChild(createEl("span", "", `Total Printed Marks: ${blueprint.total_printed_marks}`));
             }
         }
@@ -580,7 +775,7 @@
             genInstrEl.style.marginTop = "8px";
             header.appendChild(genInstrEl);
         }
-        sheet.appendChild(header);
+        page1TopNodes.push(header);
 
         const blueprintSecMap = new Map();
         if (blueprint && Array.isArray(blueprint.sections)) {
@@ -596,62 +791,99 @@
         const renderedQIds = new Set();
 
         sections.forEach((sec) => {
-            const secBlock = createEl("section", "paper-section-block");
-            if (vm.questionLayout.showSectionHeadings) {
-                const secHeading = createEl("div", "paper-section-heading");
-                const secTitle = createEl("h4", "", sec.section_title || sec.section_id || "Section");
-                secTitle.style.fontSize = `${vm.typography.sectionHeadingSize}px`;
-                secHeading.appendChild(secTitle);
+            const hasSecHeading = vm.questionLayout.showSectionHeadings || Boolean(sec.instructions);
+            if (hasSecHeading) {
+                const secHeaderWrap = createEl("div", "paper-section-header");
+                if (vm.questionLayout.showSectionHeadings) {
+                    const secHeading = createEl("div", "paper-section-heading");
+                    const secTitle = createEl("h4", "", sec.section_title || sec.section_id || "Section");
+                    secTitle.style.fontSize = `${vm.typography.sectionHeadingSize}px`;
+                    secHeading.appendChild(secTitle);
 
-                const bpSec = blueprintSecMap.get(sec.section_id);
-                let secMarksText = `Marks: ${sec.section_marks ?? "-"}`;
-                if (bpSec && bpSec.section_printed_marks !== undefined && bpSec.section_printed_marks !== sec.section_marks) {
-                    secMarksText = `Attempt ${bpSec.questions_to_attempt} of ${bpSec.total_questions} · Attempted Marks: ${sec.section_marks} (Printed: ${bpSec.section_printed_marks})`;
-                } else if (bpSec && bpSec.is_compulsory === false) {
-                    secMarksText = `Attempt ${bpSec.questions_to_attempt} of ${bpSec.total_questions} · Marks: ${sec.section_marks}`;
+                    const bpSec = blueprintSecMap.get(sec.section_id);
+                    let secMarksText = sec.section_marks !== null && sec.section_marks !== undefined
+                        ? `Marks: ${sec.section_marks}`
+                        : "";
+                    if (bpSec && bpSec.section_printed_marks !== undefined && bpSec.section_printed_marks !== null && bpSec.section_printed_marks !== sec.section_marks) {
+                        secMarksText = `Attempt ${bpSec.questions_to_attempt} of ${bpSec.total_questions} · Attempted Marks: ${sec.section_marks} (Printed: ${bpSec.section_printed_marks})`;
+                    } else if (bpSec && bpSec.is_compulsory === false && sec.section_marks !== null && sec.section_marks !== undefined) {
+                        secMarksText = `Attempt ${bpSec.questions_to_attempt} of ${bpSec.total_questions} · Marks: ${sec.section_marks}`;
+                    }
+                    if (secMarksText) {
+                        secHeading.appendChild(createEl("span", "q-pill", secMarksText));
+                    }
+                    secHeaderWrap.appendChild(secHeading);
                 }
-                secHeading.appendChild(createEl("span", "q-pill", secMarksText));
-                secBlock.appendChild(secHeading);
-            }
 
-            if (sec.instructions) {
-                const instrEl = createEl("p", "paper-section-instructions", sec.instructions);
-                instrEl.style.fontSize = `${vm.typography.instructionSize}px`;
-                secBlock.appendChild(instrEl);
+                if (sec.instructions) {
+                    const instrEl = createEl("p", "paper-section-instructions", sec.instructions);
+                    instrEl.style.fontSize = `${vm.typography.instructionSize}px`;
+                    secHeaderWrap.appendChild(instrEl);
+                }
+
+                flowEntries.push({
+                    kind: "section_header",
+                    node: secHeaderWrap,
+                    sectionId: sec.section_id || "",
+                    pageBreakBefore: Boolean(sec.page_break_before),
+                });
             }
 
             const secQuestions = allQuestions.filter((q) => q.section_id === sec.section_id);
             secQuestions.forEach((q) => {
                 if (q.question_id) renderedQIds.add(q.question_id);
-                secBlock.appendChild(buildStudentQuestionCard(q, vm));
+                flowEntries.push({
+                    kind: "question",
+                    node: buildStudentQuestionCard(q, vm),
+                    sectionId: sec.section_id || "",
+                    pageBreakBefore: Boolean(q.page_break_before),
+                });
             });
-            sheet.appendChild(secBlock);
         });
 
         const ungrouped = allQuestions.filter((q) => !renderedQIds.has(q.question_id));
         if (ungrouped.length > 0) {
-            const extraBlock = createEl("section", "paper-section-block");
+            const extraHeaderWrap = createEl("div", "paper-section-header");
             const extraHeading = createEl("div", "paper-section-heading");
             extraHeading.appendChild(createEl("h4", "", "Additional Questions"));
-            extraBlock.appendChild(extraHeading);
-            ungrouped.forEach((q) => extraBlock.appendChild(buildStudentQuestionCard(q, vm)));
-            sheet.appendChild(extraBlock);
+            extraHeaderWrap.appendChild(extraHeading);
+            flowEntries.push({
+                kind: "section_header",
+                node: extraHeaderWrap,
+                sectionId: "__ungrouped__",
+                pageBreakBefore: false,
+            });
+            ungrouped.forEach((q) => {
+                flowEntries.push({
+                    kind: "question",
+                    node: buildStudentQuestionCard(q, vm),
+                    sectionId: "__ungrouped__",
+                    pageBreakBefore: Boolean(q.page_break_before),
+                });
+            });
         }
 
-        const footer = createEl("footer", "paper-footer-block");
-        const leftFooterParts = [];
-        if (vm.footer.showSchoolName) leftFooterParts.push(vm.schoolName);
-        if (vm.footer.customText) leftFooterParts.push(vm.footer.customText);
-        if (vm.footer.showExamIdentifier) {
-            leftFooterParts.push(`${vm.pageSize} · ${vm.orientation}`);
-        }
-        footer.appendChild(createEl("span", "", leftFooterParts.join(" | ") || vm.schoolName));
-        footer.appendChild(
-            createEl("span", "", vm.footer.showPageNumber ? "Page 1" : "")
-        );
-        sheet.appendChild(footer);
+        const rawTargetPages =
+            options.targetA4Pages !== undefined
+                ? options.targetA4Pages
+                : paper.target_a4_pages;
+        const parsedTargetPages =
+            rawTargetPages !== null && rawTargetPages !== undefined && rawTargetPages !== ""
+                ? Number(rawTargetPages)
+                : null;
 
-        container.appendChild(sheet);
+        paginateAndRenderA4Sheets(container, {
+            paper,
+            vm,
+            sheetClasses,
+            sheetStyle,
+            page1TopNodes,
+            flowEntries,
+            targetA4Pages:
+                Number.isInteger(parsedTargetPages) && parsedTargetPages >= 1 && parsedTargetPages <= 6
+                    ? parsedTargetPages
+                    : null,
+        });
     }
 
     function buildStudentQuestionCard(q, vm) {
@@ -700,7 +932,10 @@
         if (Array.isArray(q.subquestions) && q.subquestions.length > 0) {
             const subList = createEl("ul", "subquestions-list");
             q.subquestions.forEach((sub) => {
-                const marksPart = vm.questionLayout.showMarks ? ` [${sub.marks ?? "-"} Marks]` : "";
+                const marksPart =
+                    vm.questionLayout.showMarks && sub.marks !== undefined && sub.marks !== null
+                        ? ` [${sub.marks} Marks]`
+                        : "";
                 const li = createEl(
                     "li",
                     "",
@@ -1166,7 +1401,13 @@
             activeBranding,
             blueprint,
             elements.studentPaperContainer,
-            { subjectConfig: data.subject_config || null }
+            {
+                subjectConfig: data.subject_config || null,
+                targetA4Pages:
+                    options.targetA4Pages !== undefined
+                        ? options.targetA4Pages
+                        : data.target_a4_pages,
+            }
         );
         renderAnswerKey(answerKey, paper.examination_title, elements.answerKeyContainer);
 

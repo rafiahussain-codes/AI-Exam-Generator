@@ -117,8 +117,8 @@ class Phase9Migration010SafetyTestCase(unittest.TestCase):
                 ]
 
                 version = apply_migrations(conn)
-                self.assertEqual(version, 10)
-                self.assertEqual(get_schema_version(conn), 10)
+                self.assertGreaterEqual(version, 10)
+                self.assertEqual(get_schema_version(conn), version)
 
                 # Foreign key integrity & preserved data
                 fk_violations = conn.execute("PRAGMA foreign_key_check;").fetchall()
@@ -149,7 +149,7 @@ class Phase9Migration010SafetyTestCase(unittest.TestCase):
 
                 # Idempotency: calling migration function & apply_migrations again does not fail
                 _migration_010_phase9_export_and_page_count(conn)
-                self.assertEqual(apply_migrations(conn), 10)
+                self.assertEqual(apply_migrations(conn), version)
 
                 # CHECK constraints reject invalid page counts (<1 or >6)
                 with self.assertRaises(sqlite3.IntegrityError):

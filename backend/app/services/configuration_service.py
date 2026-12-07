@@ -118,10 +118,10 @@ def _parse_required_text(
     return cleaned
 
 
-def create_paper_configuration(
+def _validate_configuration_payload(
     conn: sqlite3.Connection, payload: Any
 ) -> dict[str, Any]:
-    """Validate and store a draft examination paper configuration."""
+    """Validate and normalize a draft paper configuration payload."""
     if not isinstance(payload, dict):
         raise ValidationError("Request body must be a JSON object.")
 
@@ -152,9 +152,13 @@ def create_paper_configuration(
         payload.get("pattern_id"), "pattern_id", errors, min_value=1, max_value=10_000
     )
 
-    total_marks = _parse_int(
-        payload.get("total_marks"), "total_marks", errors, min_value=1, max_value=500
-    )
+    raw_total_marks = payload.get("total_marks")
+    if raw_total_marks is None or (isinstance(raw_total_marks, str) and not raw_total_marks.strip()):
+        total_marks = None
+    else:
+        total_marks = _parse_int(
+            raw_total_marks, "total_marks", errors, min_value=1, max_value=500
+        )
     time_allowed_minutes = _parse_int(
         payload.get("time_allowed_minutes"),
         "time_allowed_minutes",
@@ -286,6 +290,34 @@ def create_paper_configuration(
             details=errors,
         )
 
+    return {
+        "title": title,
+        "academic_session": academic_session,
+        "class_id": class_id,
+        "subject_id": subject_id,
+        "curriculum_id": curriculum_id,
+        "pattern_id": pattern_id,
+        "total_marks": total_marks,
+        "time_allowed_minutes": time_allowed_minutes,
+        "difficulty_level": difficulty_level,
+        "mcq_count": mcq_count,
+        "short_question_count": short_question_count,
+        "long_question_count": long_question_count,
+        "instructions": instructions,
+        "custom_instructions": custom_instructions,
+        "selected_chapter_ids_json": json.dumps(selected_chapter_ids),
+        "template_id": template_id,
+        "template_version_number": template_version_number,
+        "target_a4_pages": target_a4_pages,
+    }
+
+
+def create_paper_configuration(
+    conn: sqlite3.Connection, payload: Any
+) -> dict[str, Any]:
+    """Validate and store a draft examination paper configuration."""
+    data = _validate_configuration_payload(conn, payload)
+
     cursor = conn.execute(
         """
         INSERT INTO paper_configurations (
@@ -312,28 +344,89 @@ def create_paper_configuration(
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft');
         """,
         (
-            title,
-            academic_session,
-            class_id,
-            subject_id,
-            curriculum_id,
-            pattern_id,
-            total_marks,
-            time_allowed_minutes,
-            difficulty_level,
-            mcq_count,
-            short_question_count,
-            long_question_count,
-            instructions,
-            custom_instructions,
-            json.dumps(selected_chapter_ids),
-            template_id,
-            template_version_number,
-            target_a4_pages,
+            data["title"],
+            data["academic_session"],
+            data["class_id"],
+            data["subject_id"],
+            data["curriculum_id"],
+            data["pattern_id"],
+            data["total_marks"],
+            data["time_allowed_minutes"],
+            data["difficulty_level"],
+            data["mcq_count"],
+            data["short_question_count"],
+            data["long_question_count"],
+            data["instructions"],
+            data["custom_instructions"],
+            data["selected_chapter_ids_json"],
+            data["template_id"],
+            data["template_version_number"],
+            data["target_a4_pages"],
         ),
     )
     conn.commit()
     return get_paper_configuration(conn, int(cursor.lastrowid))
+
+
+def update_paper_configuration(
+    conn: sqlite3.Connection, config_id: int, payload: Any
+) -> dict[str, Any]:
+    """Update an existing draft examination paper configuration in place."""
+    existing = conn.execute(
+        "SELECT id FROM paper_configurations WHERE id = ?;", (config_id,)
+    ).fetchone()
+    if existing is None:
+        raise NotFoundError(f"Paper configuration {config_id} was not found.")
+
+    data = _validate_configuration_payload(conn, payload)
+    conn.execute(
+        """
+        UPDATE paper_configurations
+        SET title = ?,
+            academic_session = ?,
+            class_id = ?,
+            subject_id = ?,
+            curriculum_id = ?,
+            pattern_id = ?,
+            total_marks = ?,
+            time_allowed_minutes = ?,
+            difficulty_level = ?,
+            mcq_count = ?,
+            short_question_count = ?,
+            long_question_count = ?,
+            instructions = ?,
+            custom_instructions = ?,
+            selected_chapter_ids = ?,
+            template_id = ?,
+            template_version_number = ?,
+            target_a4_pages = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?;
+        """,
+        (
+            data["title"],
+            data["academic_session"],
+            data["class_id"],
+            data["subject_id"],
+            data["curriculum_id"],
+            data["pattern_id"],
+            data["total_marks"],
+            data["time_allowed_minutes"],
+            data["difficulty_level"],
+            data["mcq_count"],
+            data["short_question_count"],
+            data["long_question_count"],
+            data["instructions"],
+            data["custom_instructions"],
+            data["selected_chapter_ids_json"],
+            data["template_id"],
+            data["template_version_number"],
+            data["target_a4_pages"],
+            config_id,
+        ),
+    )
+    conn.commit()
+    return get_paper_configuration(conn, config_id)
 
 
 def list_paper_configurations(
@@ -362,7 +455,31 @@ def get_paper_configuration(
     ).fetchone()
     if row is None:
         raise NotFoundError(f"Paper configuration with id {config_id} was not found.")
-    return _serialize_configuration_row(row)
+    item = _serialize_configuration_row(row)
+    chap_ids = item.get("selected_chapter_ids") or []
+    if chap_ids:
+        placeholders = ",".join("?" for _ in chap_ids)
+        chap_rows = conn.execute(
+            f"""
+            SELECT id, chapter_number, chapter_title
+            FROM document_chapters
+            WHERE id IN ({placeholders})
+            ORDER BY id ASC;
+            """,
+            tuple(chap_ids),
+        ).fetchall()
+        by_id = {
+            int(r["id"]): (
+                f"{r['chapter_number']}: {r['chapter_title']}"
+                if r["chapter_number"]
+                else str(r["chapter_title"] or f"Chapter #{r['id']}")
+            )
+            for r in chap_rows
+        }
+        item["selected_chapters"] = [by_id.get(cid, f"Chapter #{cid}") for cid in chap_ids]
+    else:
+        item["selected_chapters"] = []
+    return item
 
 
 def associate_configuration_template(

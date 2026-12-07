@@ -97,14 +97,24 @@ def _validate_export_args(
     return int(paper_id), int(revision_number), fmt, doc_type
 
 
-def _enforce_revision_readiness(
+def _compute_target_achieved(
+    requested_a4_pages: int | None,
+    actual_page_count: int | None,
+    page_count_verified: bool,
+) -> bool | None:
+    if requested_a4_pages is None or not page_count_verified or actual_page_count is None:
+        return None
+    return int(actual_page_count) <= int(requested_a4_pages)
+
+
+def _evaluate_revision_readiness(
     conn: sqlite3.Connection,
     paper_id: int,
     revision_number: int,
     *,
     app_config: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Verify backend-authoritative validation readiness for the exact requested revision."""
+    """Compute backend-authoritative validation readiness for the exact requested revision."""
     saved_rep = get_saved_validation_report(conn, paper_id, revision_number=revision_number)
     report = saved_rep.get("validation_report")
     if not isinstance(report, Mapping):
@@ -118,7 +128,20 @@ def _enforce_revision_readiness(
 
     issues = list(report.get("issues") or [])
     ack_ids = list(saved_rep.get("acknowledged_warning_ids") or [])
-    readiness = compute_export_readiness(issues, ack_ids)
+    return compute_export_readiness(issues, ack_ids)
+
+
+def _enforce_revision_readiness(
+    conn: sqlite3.Connection,
+    paper_id: int,
+    revision_number: int,
+    *,
+    app_config: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Verify backend-authoritative validation readiness for the exact requested revision."""
+    readiness = _evaluate_revision_readiness(
+        conn, paper_id, revision_number, app_config=app_config
+    )
     if not readiness["is_export_ready"]:
         summary = readiness["summary"]
         if summary["errors"] > 0:
@@ -191,10 +214,15 @@ def _resolve_export_context(
 
 def _serialize_export_row(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
+    req_pages = int(d["requested_a4_pages"]) if d.get("requested_a4_pages") is not None else None
+    act_pages = int(d["actual_page_count"]) if d.get("actual_page_count") is not None else None
+    verified = bool(d["page_count_verified"])
+    pid = int(d["paper_id"])
+    uid = str(d["export_uid"])
     return {
         "id": int(d["id"]),
-        "export_uid": d["export_uid"],
-        "paper_id": int(d["paper_id"]),
+        "export_uid": uid,
+        "paper_id": pid,
         "revision_number": int(d["revision_number"]),
         "document_type": d["document_type"],
         "format": d["format"],
@@ -202,14 +230,14 @@ def _serialize_export_row(row: sqlite3.Row) -> dict[str, Any]:
         "mime_type": d["mime_type"],
         "file_size_bytes": int(d["file_size_bytes"]),
         "page_size": "A4",
-        "requested_a4_pages": (
-            int(d["requested_a4_pages"]) if d.get("requested_a4_pages") is not None else None
+        "requested_a4_pages": req_pages,
+        "actual_page_count": act_pages,
+        "page_count_verified": verified,
+        "pagination_target_achieved": _compute_target_achieved(
+            req_pages, act_pages, verified
         ),
-        "actual_page_count": (
-            int(d["actual_page_count"]) if d.get("actual_page_count") is not None else None
-        ),
-        "page_count_verified": bool(d["page_count_verified"]),
         "pagination_warning": d.get("pagination_warning") or "",
+        "download_url": f"/api/papers/{pid}/exports/{uid}/download",
         "created_at": d["created_at"],
     }
 
@@ -306,7 +334,7 @@ def preview_export_readiness_and_pagination(
         export_format=export_format,
         document_type=document_type,
     )
-    readiness = _enforce_revision_readiness(
+    readiness = _evaluate_revision_readiness(
         conn, pid, rev_num, app_config=app_config
     )
     ctx = _resolve_export_context(
@@ -320,6 +348,24 @@ def preview_export_readiness_and_pagination(
     if doc_type == "answer_key":
         resolved_pages = None
 
+    if not readiness["is_export_ready"]:
+        return {
+            "paper_id": pid,
+            "revision_number": rev_num,
+            "format": fmt,
+            "document_type": doc_type,
+            "is_export_ready": False,
+            "readiness": readiness,
+            "page_size": "A4",
+            "requested_a4_pages": resolved_pages,
+            "actual_page_count": None,
+            "page_count_verified": False,
+            "pagination_target_achieved": None,
+            "pagination_warning": "",
+            "font_warning": "",
+            "applied_font_pt": None,
+        }
+
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
         tmp_out = Path(tmp_dir) / f"preview.{fmt}"
         render_meta = _render_to_path(
@@ -330,16 +376,22 @@ def preview_export_readiness_and_pagination(
             requested_a4_pages=resolved_pages,
         )
 
+    act_pages = render_meta.get("actual_page_count")
+    verified = bool(render_meta.get("page_count_verified"))
     return {
         "paper_id": pid,
         "revision_number": rev_num,
         "format": fmt,
         "document_type": doc_type,
-        "is_export_ready": readiness["is_export_ready"],
+        "is_export_ready": True,
+        "readiness": readiness,
         "page_size": render_meta.get("page_size", "A4"),
         "requested_a4_pages": resolved_pages,
-        "actual_page_count": render_meta.get("actual_page_count"),
-        "page_count_verified": bool(render_meta.get("page_count_verified")),
+        "actual_page_count": act_pages,
+        "page_count_verified": verified,
+        "pagination_target_achieved": _compute_target_achieved(
+            resolved_pages, act_pages, verified
+        ),
         "pagination_warning": render_meta.get("pagination_warning") or "",
         "font_warning": render_meta.get("font_warning") or "",
         "applied_font_pt": render_meta.get("applied_font_pt"),

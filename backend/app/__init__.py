@@ -115,6 +115,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     CORS(
         app,
         resources={r"/api/*": {"origins": allowed_origins}},
+        expose_headers=["Content-Disposition"],
         supports_credentials=False,
     )
 

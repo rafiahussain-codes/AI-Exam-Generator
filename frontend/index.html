@@ -294,7 +294,7 @@
 
                             <div class="form-grid form-grid-3">
                                 <div class="form-field">
-                                    <label for="config-marks">Total Marks <span class="required">*</span></label>
+                                    <label for="config-marks">Total Marks (Optional)</label>
                                     <input
                                         type="number"
                                         id="config-marks"
@@ -302,8 +302,7 @@
                                         min="1"
                                         max="500"
                                         step="1"
-                                        placeholder="e.g., 50"
-                                        required
+                                        placeholder="Optional (leave blank if unmarked)"
                                     />
                                     <span class="field-error" data-error-for="total_marks"></span>
                                 </div>
@@ -569,6 +568,9 @@
                             </div>
                         </fieldset>
 
+                        <div id="editing-config-banner" class="alert alert-info" hidden>
+                            <span id="editing-config-banner-text">Editing Draft Configuration</span>
+                        </div>
                         <div class="card form-actions-card">
                             <div class="action-note">
                                 <strong>Save or Generate:</strong>
@@ -576,6 +578,9 @@
                                 to validate the blueprint, retrieve syllabus context, and generate questions (120s timeout; manual retry on error).
                             </div>
                             <div class="action-buttons">
+                                <button type="button" class="btn btn-secondary" id="cancel-edit-config-btn" hidden>
+                                    Cancel Edit
+                                </button>
                                 <button type="button" class="btn btn-secondary" id="reset-form-btn">
                                     Reset Form
                                 </button>
@@ -1485,6 +1490,7 @@
                             <button type="button" class="tab-btn" id="editor-tab-preview">Student Paper Preview</button>
                             <button type="button" class="tab-btn" id="editor-tab-answer-preview">Answer Key Preview</button>
                             <button type="button" class="tab-btn" id="editor-tab-compare">Compare Revisions</button>
+                            <button type="button" class="tab-btn" id="editor-tab-export">Export &amp; Download</button>
                         </div>
 
                         <div id="editor-mode-edit">
@@ -1770,6 +1776,114 @@
                                 <button type="button" class="btn btn-primary" id="editor-run-compare-btn">Compare Revisions</button>
                             </div>
                             <div id="editor-compare-results" class="form-field-spaced"></div>
+                        </section>
+
+                        <section id="editor-mode-export" class="form-field-spaced" hidden>
+                            <div class="card">
+                                <div class="editor-panel-head">
+                                    <div>
+                                        <h3>Export Examination Paper (A4)</h3>
+                                        <p class="card-subtitle">
+                                            Export any validated revision as an editable Word (.docx) or print-ready A4 PDF (.pdf) with strict student and answer-key separation.
+                                        </p>
+                                    </div>
+                                    <span class="badge">A4 (210mm &times; 297mm)</span>
+                                </div>
+
+                                <div class="form-grid form-field-spaced">
+                                    <div class="form-field">
+                                        <label for="export-revision-select">Paper Revision</label>
+                                        <select id="export-revision-select"></select>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="export-doc-type-select">Document Type</label>
+                                        <select id="export-doc-type-select">
+                                            <option value="student_paper" selected>Student Examination Paper</option>
+                                            <option value="answer_key">Answer Key (Teacher Copy)</option>
+                                        </select>
+                                        <span class="field-hint" id="export-doc-type-hint">Student exports never include answer keys.</span>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="export-format-select">File Format</label>
+                                        <select id="export-format-select">
+                                            <option value="pdf" selected>PDF (.pdf)</option>
+                                            <option value="docx">Microsoft Word (.docx)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="export-target-a4-pages">Number of Pages (A4)</label>
+                                        <select id="export-target-a4-pages">
+                                            <option value="">Automatic Pagination</option>
+                                            <option value="1">1 Page</option>
+                                            <option value="2">2 Pages</option>
+                                            <option value="3">3 Pages</option>
+                                            <option value="4">4 Pages</option>
+                                            <option value="5">5 Pages</option>
+                                            <option value="6">6 Pages</option>
+                                        </select>
+                                        <span class="field-hint">Applies to the complete student paper; answer key paginates independently.</span>
+                                    </div>
+                                </div>
+
+                                <div id="export-readiness-box" class="phase-notice form-field-spaced" aria-live="polite">
+                                    Checking export readiness...
+                                </div>
+
+                                <div id="export-warnings-panel" class="card form-field-spaced" hidden>
+                                    <div class="editor-panel-head">
+                                        <h4>Validation Issues for Selected Revision</h4>
+                                        <button type="button" class="btn btn-secondary btn-sm" id="export-ack-warnings-btn" hidden>
+                                            Acknowledge All Warnings
+                                        </button>
+                                    </div>
+                                    <div id="export-warnings-list" class="editor-issues-list form-field-spaced"></div>
+                                </div>
+
+                                <div id="editor-export-status" class="alert form-field-spaced" hidden role="status" aria-live="polite"></div>
+
+                                <div class="action-buttons form-field-spaced">
+                                    <button type="button" class="btn btn-secondary" id="editor-export-preview-btn">
+                                        Check Readiness &amp; Preview Pagination
+                                    </button>
+                                    <button type="button" class="btn btn-primary" id="editor-export-run-btn">
+                                        Export
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="editor-export-download-latest-btn"
+                                        class="btn btn-secondary"
+                                        hidden
+                                    >
+                                        Download Generated File
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="card form-field-spaced">
+                                <div class="editor-panel-head">
+                                    <h3>Export History</h3>
+                                    <button type="button" class="btn btn-ghost btn-sm" id="editor-refresh-exports-btn">
+                                        Refresh History
+                                    </button>
+                                </div>
+                                <div class="table-wrap form-field-spaced">
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Exported</th>
+                                                <th>Revision</th>
+                                                <th>Document</th>
+                                                <th>Format</th>
+                                                <th>Requested A4 Pages</th>
+                                                <th>Actual Pages</th>
+                                                <th>Status</th>
+                                                <th>Download</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="editor-exports-body"></tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </section>
                     </div>
                 </section>

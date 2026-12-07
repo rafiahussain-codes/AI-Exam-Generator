@@ -25,7 +25,7 @@ class QuestionTypeSpec:
 
     question_type: str
     question_count: int
-    marks_per_question: int
+    marks_per_question: int | None
 
 
 @dataclass(frozen=True)
@@ -40,8 +40,8 @@ class BlueprintSection:
     total_questions: int
     questions_to_attempt: int
     is_compulsory: bool
-    section_total_marks: int
-    section_printed_marks: int
+    section_total_marks: int | None
+    section_printed_marks: int | None
     chapter_constraints: list[str] = field(default_factory=list)
 
     def to_prompt_dict(self) -> dict[str, Any]:
@@ -81,8 +81,8 @@ class ExaminationBlueprint:
     curriculum: str
     examination_pattern: str
     examination_title: str
-    total_marks: int
-    total_printed_marks: int
+    total_marks: int | None
+    total_printed_marks: int | None
     duration_minutes: int
     difficulty_level: str
     difficulty_targets: dict[str, int] | None
@@ -97,6 +97,7 @@ class ExaminationBlueprint:
     supplied_blueprint_overrides: dict[str, Any] = field(default_factory=dict)
     chapter_validation_status: str = "unverified_no_chapters_table"
     warnings: list[str] = field(default_factory=list)
+    marks_optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -187,6 +188,8 @@ def _resolve_difficulty_targets(
 def _synthesize_sections_from_counts(
     raw: Mapping[str, Any],
     errors: dict[str, str],
+    *,
+    marks_optional: bool = False,
 ) -> list[dict[str, Any]]:
     """Convert flat saved counts (mcq_count, short_question_count, long_question_count, numerical_count) into sections."""
     marks_override = raw.get("section_marks") or raw.get("marks_per_question") or {}
@@ -194,7 +197,11 @@ def _synthesize_sections_from_counts(
         errors["section_marks"] = "section_marks must be a mapping."
         return []
 
-    marks_cfg = {**DEFAULT_QUESTION_MARKS}
+    marks_cfg: dict[str, int | None] = (
+        {k: None for k in DEFAULT_QUESTION_MARKS}
+        if marks_optional
+        else {**DEFAULT_QUESTION_MARKS}
+    )
     for k in DEFAULT_QUESTION_MARKS:
         if k in marks_override and marks_override[k] is not None:
             v = marks_override[k]
@@ -279,14 +286,16 @@ def _parse_section_spec(
 
             if not _is_strict_int(qcount) or qcount <= 0:
                 errors[f"{t_path}.question_count"] = "question_count must be a positive integer."
-            if not _is_strict_int(qmarks) or qmarks <= 0:
+            if qmarks is not None and (not _is_strict_int(qmarks) or qmarks <= 0):
                 errors[f"{t_path}.marks_per_question"] = "marks_per_question must be a positive integer."
             if (
                 qtype in SUPPORTED_QUESTION_TYPES
                 and _is_strict_int(qcount) and qcount > 0
-                and _is_strict_int(qmarks) and qmarks > 0
+                and (qmarks is None or (_is_strict_int(qmarks) and qmarks > 0))
             ):
-                parsed_specs.append(QuestionTypeSpec(qtype, int(qcount), int(qmarks)))
+                parsed_specs.append(
+                    QuestionTypeSpec(qtype, int(qcount), int(qmarks) if qmarks is not None else None)
+                )
     else:
         qtype = str(raw_sec.get("question_type") or "").strip()
         qtypes_list = raw_sec.get("question_types")
@@ -301,20 +310,31 @@ def _parse_section_spec(
             errors[f"{path}.question_type"] = f"Unsupported question_type '{qtype}'."
         if not _is_strict_int(qcount) or qcount <= 0:
             errors[f"{path}.total_questions"] = "total_questions must be a positive integer."
-        if not _is_strict_int(qmarks) or qmarks <= 0:
+        if qmarks is not None and (not _is_strict_int(qmarks) or qmarks <= 0):
             errors[f"{path}.marks_per_question"] = "marks_per_question must be a positive integer."
         if (
             qtype in SUPPORTED_QUESTION_TYPES
             and _is_strict_int(qcount) and qcount > 0
-            and _is_strict_int(qmarks) and qmarks > 0
+            and (qmarks is None or (_is_strict_int(qmarks) and qmarks > 0))
         ):
-            parsed_specs.append(QuestionTypeSpec(qtype, int(qcount), int(qmarks)))
+            parsed_specs.append(
+                QuestionTypeSpec(qtype, int(qcount), int(qmarks) if qmarks is not None else None)
+            )
 
     if not parsed_specs:
         return None
 
     total_questions = sum(s.question_count for s in parsed_specs)
-    printed_marks = sum(s.question_count * s.marks_per_question for s in parsed_specs)
+    all_unmarked = all(s.marks_per_question is None for s in parsed_specs)
+    any_unmarked = any(s.marks_per_question is None for s in parsed_specs)
+    if any_unmarked and not all_unmarked:
+        errors[f"{path}.marks_per_question"] = "Cannot mix marked and unmarked question types in the same section."
+        return None
+    printed_marks: int | None = (
+        None
+        if all_unmarked
+        else sum(s.question_count * int(s.marks_per_question or 0) for s in parsed_specs)
+    )
 
     is_compulsory_raw = raw_sec.get("is_compulsory", True)
     if not isinstance(is_compulsory_raw, bool):
@@ -335,18 +355,21 @@ def _parse_section_spec(
         )
         return None
 
-    distinct_marks = {s.marks_per_question for s in parsed_specs}
-    if q_attempt < total_questions and len(distinct_marks) > 1:
-        errors[f"{path}.questions_to_attempt"] = (
-            f"Optional section '{sec_id}' has unequal marks per question type {sorted(distinct_marks)}; "
-            "student-attempted total marks would be ambiguous."
-        )
-        return None
-
-    if q_attempt == total_questions:
-        computed_section_marks = printed_marks
+    if all_unmarked:
+        computed_section_marks: int | None = None
     else:
-        computed_section_marks = q_attempt * next(iter(distinct_marks))
+        distinct_marks = {int(s.marks_per_question or 0) for s in parsed_specs}
+        if q_attempt < total_questions and len(distinct_marks) > 1:
+            errors[f"{path}.questions_to_attempt"] = (
+                f"Optional section '{sec_id}' has unequal marks per question type {sorted(distinct_marks)}; "
+                "student-attempted total marks would be ambiguous."
+            )
+            return None
+
+        if q_attempt == total_questions:
+            computed_section_marks = printed_marks
+        else:
+            computed_section_marks = q_attempt * next(iter(distinct_marks))
 
     explicit_sec_marks = raw_sec.get("section_total_marks", raw_sec.get("section_marks"))
     if explicit_sec_marks is not None:
@@ -555,7 +578,12 @@ def build_examination_blueprint(
             errors[req_name] = f"{req_name} is required."
 
     total_marks = merged.get("total_marks")
-    if not _is_strict_int(total_marks) or total_marks <= 0 or total_marks > 500:
+    marks_optional = total_marks is None or (
+        isinstance(total_marks, str) and not total_marks.strip()
+    )
+    if marks_optional:
+        total_marks_int: int | None = None
+    elif not _is_strict_int(total_marks) or total_marks <= 0 or total_marks > 500:
         errors["total_marks"] = "total_marks must be an integer between 1 and 500."
         total_marks_int = 0
     else:
@@ -575,7 +603,9 @@ def build_examination_blueprint(
 
     raw_sections = merged.get("sections")
     if raw_sections is None:
-        raw_sections = _synthesize_sections_from_counts(merged, errors)
+        raw_sections = _synthesize_sections_from_counts(
+            merged, errors, marks_optional=marks_optional
+        )
     elif not isinstance(raw_sections, list) or not raw_sections:
         errors["sections"] = "sections must be a non-empty list."
         raw_sections = []
@@ -590,12 +620,26 @@ def build_examination_blueprint(
             seen_sec_ids.add(sec.section_id)
             parsed_sections.append(sec)
 
-    total_attempted_marks = sum(s.section_total_marks for s in parsed_sections)
-    total_printed_marks = sum(s.section_printed_marks for s in parsed_sections)
+    total_attempted_marks: int | None = (
+        None
+        if marks_optional
+        else sum(int(s.section_total_marks or 0) for s in parsed_sections)
+    )
+    total_printed_marks: int | None = (
+        None
+        if marks_optional
+        else sum(int(s.section_printed_marks or 0) for s in parsed_sections)
+    )
     total_printed_q = sum(s.total_questions for s in parsed_sections)
     total_attempt_q = sum(s.questions_to_attempt for s in parsed_sections)
 
-    if parsed_sections and total_marks_int > 0 and total_attempted_marks != total_marks_int:
+    if (
+        not marks_optional
+        and parsed_sections
+        and total_marks_int is not None
+        and total_marks_int > 0
+        and total_attempted_marks != total_marks_int
+    ):
         errors["total_marks"] = (
             f"Blueprint total_marks ({total_marks_int}) does not equal sum of section attempted marks ({total_attempted_marks}; "
             f"total printed marks={total_printed_marks})."
@@ -665,6 +709,7 @@ def build_examination_blueprint(
         supplied_blueprint_overrides=supplied_overrides,
         chapter_validation_status=chapter_status,
         warnings=warnings,
+        marks_optional=marks_optional,
     )
     validate_examination_blueprint(blueprint)
     return blueprint
@@ -674,13 +719,14 @@ def validate_examination_blueprint(blueprint: ExaminationBlueprint) -> None:
     """Verify invariants on a constructed ExaminationBlueprint instance."""
     if not blueprint.sections:
         raise ValidationError("Blueprint must include at least one section.")
-    if blueprint.total_marks <= 0:
+    if not blueprint.marks_optional and (blueprint.total_marks is None or blueprint.total_marks <= 0):
         raise ValidationError("Blueprint total_marks must be positive.")
-    attempted_sum = sum(s.section_total_marks for s in blueprint.sections)
-    if attempted_sum != blueprint.total_marks:
-        raise ValidationError(
-            f"Blueprint section attempted marks ({attempted_sum}) must equal total_marks ({blueprint.total_marks})."
-        )
+    if not blueprint.marks_optional and blueprint.total_marks is not None:
+        attempted_sum = sum(int(s.section_total_marks or 0) for s in blueprint.sections)
+        if attempted_sum != blueprint.total_marks:
+            raise ValidationError(
+                f"Blueprint section attempted marks ({attempted_sum}) must equal total_marks ({blueprint.total_marks})."
+            )
     if blueprint.difficulty_targets is not None:
         if sum(blueprint.difficulty_targets.values()) != blueprint.total_printed_questions:
             raise ValidationError("Blueprint difficulty_targets sum must equal total_printed_questions.")
@@ -740,6 +786,7 @@ def validate_exam_against_blueprint(
             _bp_err("$.sections", "missing_blueprint_section", f"Missing required section '{bp_sec.section_id}'.")
             continue
 
+    if not blueprint.marks_optional and blueprint.total_marks is not None:
         if out_sec.get("section_marks") != bp_sec.section_total_marks:
             _bp_err(
                 f"$.sections[{bp_sec.section_id}].section_marks",
@@ -775,7 +822,10 @@ def validate_exam_against_blueprint(
                     "disallowed_section_question_type",
                     f"Question '{q.get('question_id')}' uses type '{qt}' not allowed in '{bp_sec.section_id}' ({sorted(spec_by_type.keys())}).",
                 )
-            elif q.get("marks") != spec_by_type[qt].marks_per_question:
+            elif (
+                spec_by_type[qt].marks_per_question is not None
+                and q.get("marks") != spec_by_type[qt].marks_per_question
+            ):
                 _bp_err(
                     f"$.questions[{q.get('question_id')}].marks",
                     "question_marks_mismatch",
@@ -791,17 +841,18 @@ def validate_exam_against_blueprint(
                 )
 
     # Sum of section attempted marks across all blueprint sections must equal total_marks
-    actual_attempted_total = sum(
-        float(out_sections[s.section_id]["section_marks"])
-        for s in blueprint.sections
-        if s.section_id in out_sections and isinstance(out_sections[s.section_id].get("section_marks"), (int, float))
-    )
-    if abs(actual_attempted_total - blueprint.total_marks) > 1e-6:
-        _bp_err(
-            "$.sections",
-            "sections_sum_mismatch",
-            f"Sum of section attempted marks ({actual_attempted_total}) != total_marks ({blueprint.total_marks}).",
+    if not blueprint.marks_optional and blueprint.total_marks is not None:
+        actual_attempted_total = sum(
+            float(out_sections[s.section_id]["section_marks"])
+            for s in blueprint.sections
+            if s.section_id in out_sections and isinstance(out_sections[s.section_id].get("section_marks"), (int, float))
         )
+        if abs(actual_attempted_total - blueprint.total_marks) > 1e-6:
+            _bp_err(
+                "$.sections",
+                "sections_sum_mismatch",
+                f"Sum of section attempted marks ({actual_attempted_total}) != total_marks ({blueprint.total_marks}).",
+            )
 
     # Difficulty distribution check across all printed questions
     actual_diff_counts = Counter(str(q.get("difficulty_level") or "") for q in all_questions)

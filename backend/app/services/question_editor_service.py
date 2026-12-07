@@ -92,7 +92,7 @@ def _recalculate_section_and_total_marks(
     *,
     touched_section_ids: set[str],
     blueprint: Mapping[str, Any] | None,
-) -> int:
+) -> int | None:
     """Recalculate compulsory section marks and total paper marks safely."""
     bp_sec_map: dict[str, Mapping[str, Any]] = {}
     if isinstance(blueprint, Mapping) and isinstance(blueprint.get("sections"), list):
@@ -101,6 +101,14 @@ def _recalculate_section_and_total_marks(
                 bp_sec_map[str(bs["section_id"])] = bs
 
     questions = paper.get("questions") or []
+    any_q_marks = any(q.get("marks") is not None for q in questions)
+    if paper.get("total_marks") is None and not any_q_marks:
+        for sec in paper.get("sections") or []:
+            if str(sec.get("section_id") or "") in touched_section_ids:
+                sec["section_marks"] = None
+        paper["total_marks"] = None
+        return None
+
     sum_by_sec: dict[str, int] = {}
     for q in questions:
         sid = str(q.get("section_id") or "")

@@ -47,9 +47,9 @@ class ExamPromptSpec:
     curriculum: str
     examination_pattern: str
     examination_title: str
-    total_marks: int
-    duration_minutes: int
-    difficulty_level: str
+    total_marks: int | None = None
+    duration_minutes: int = 60
+    difficulty_level: str = "Mixed"
     mcq_count: int = 0
     short_question_count: int = 0
     long_question_count: int = 0
@@ -210,11 +210,16 @@ def _render_user_prompt_with_context_block(
     )
     marks_map = {**DEFAULT_QUESTION_MARKS, **(spec.marks_per_question or {})}
 
+    marks_optional = spec.total_marks is None
     if spec.section_blueprints:
         sec_lines = ["### Required Section Blueprint"]
         for s in spec.section_blueprints:
             type_desc = ", ".join(
-                f"{ts['question_count']} {ts['question_type']} x {ts['marks_per_question']} marks"
+                (
+                    f"{ts['question_count']} {ts['question_type']} (unmarked)"
+                    if ts.get("marks_per_question") is None
+                    else f"{ts['question_count']} {ts['question_type']} x {ts['marks_per_question']} marks"
+                )
                 for ts in s.get("question_type_specs", [])
             )
             choice_label = (
@@ -222,9 +227,14 @@ def _render_user_prompt_with_context_block(
                 if s.get("is_compulsory", True)
                 else f"Optional choice (attempt {s['questions_to_attempt']} of {s['total_questions']})"
             )
+            marks_part = (
+                " | Marks: Unmarked (null)"
+                if s.get("section_total_marks") is None
+                else f" | Attempted Section Marks: {s['section_total_marks']}"
+            )
             sec_lines.append(
-                f"- {s['section_id']} ({s['section_title']}): {type_desc} | {choice_label} | "
-                f"Attempted Section Marks: {s['section_total_marks']} | Instructions: {s.get('instructions', '')}"
+                f"- {s['section_id']} ({s['section_title']}): {type_desc} | {choice_label}"
+                f"{marks_part} | Instructions: {s.get('instructions', '')}"
             )
         if spec.difficulty_targets:
             sec_lines.append(
@@ -232,6 +242,14 @@ def _render_user_prompt_with_context_block(
                 f"Easy={spec.difficulty_targets['Easy']}, Medium={spec.difficulty_targets['Medium']}, Hard={spec.difficulty_targets['Hard']}"
             )
         breakdown_block = "\n".join(sec_lines)
+    elif marks_optional:
+        breakdown_block = (
+            "### Required Question Breakdown (Unmarked — Do NOT Invent Marks)\n"
+            f"- MCQs: {spec.mcq_count}\n"
+            f"- Short Questions: {spec.short_question_count}\n"
+            f"- Long Questions: {spec.long_question_count}\n"
+            f"- Numerical Problems: {spec.numerical_count}"
+        )
     else:
         breakdown_block = (
             "### Required Question Breakdown & Marks\n"
@@ -241,6 +259,12 @@ def _render_user_prompt_with_context_block(
             f"- Numerical Problems: {spec.numerical_count} (marks per question: {marks_map['numerical_marks']})"
         )
 
+    total_marks_line = (
+        "- Total Marks: Optional / Unmarked (do NOT assign or invent marks; set total_marks=null, section_marks=null, and marks=null)\n"
+        if marks_optional
+        else f"- Total Marks: {spec.total_marks}\n"
+    )
+
     return (
         "### Examination Specification\n"
         f"- Examination Title: {spec.examination_title}\n"
@@ -248,7 +272,7 @@ def _render_user_prompt_with_context_block(
         f"- Subject: {spec.subject_name}\n"
         f"- Curriculum: {spec.curriculum}\n"
         f"- Examination Pattern: {spec.examination_pattern}\n"
-        f"- Total Marks: {spec.total_marks}\n"
+        f"{total_marks_line}"
         f"- Duration (Minutes): {spec.duration_minutes}\n"
         f"- Difficulty Level: {spec.difficulty_level}\n"
         f"- Selected Chapters / Topics: {topics_line}\n"
@@ -269,11 +293,11 @@ def _render_user_prompt_with_context_block(
         "### Required JSON Output Contract\n"
         "Return one compact JSON object with EXACT top-level keys:\n"
         '{"class_name":str,"subject_name":str,"curriculum":str,"examination_pattern":str,"examination_title":str,'
-        '"total_marks":int,"time_allowed_minutes":int,"selected_chapters":[str],'
-        '"sections":[{"section_id":str,"section_title":str,"instructions":str,"question_type":"mcq|short|long|numerical|definition|fill_in_blank","section_marks":num}],'
+        '"total_marks":int|null,"time_allowed_minutes":int,"selected_chapters":[str],'
+        '"sections":[{"section_id":str,"section_title":str,"instructions":str,"question_type":"mcq|short|long|numerical|definition|fill_in_blank","section_marks":num|null}],'
         '"questions":[{"question_id":str,"question_number":int,"section_id":str,"question_type":"mcq|short|long|numerical|definition|fill_in_blank",'
-        '"question_text":str,"marks":num,"difficulty_level":"Easy|Medium|Hard","options":[str]|null,"correct_answer":str|null,'
-        '"subquestions":[{"label":str,"question_text":str,"marks":num,"correct_answer":str|null}]|null,'
+        '"question_text":str,"marks":num|null,"difficulty_level":"Easy|Medium|Hard","options":[str]|null,"correct_answer":str|null,'
+        '"subquestions":[{"label":str,"question_text":str,"marks":num|null,"correct_answer":str|null}]|null,'
         '"source_document_id":int|null,"source_chunk_id":str|null,"source_reference":str|null,"chapter":str|null,"topic":str|null}],'
         '"warnings":[str]}\n'
         "Constraints: question_number must be globally sequential 1..N across all sections (never reset per section); "

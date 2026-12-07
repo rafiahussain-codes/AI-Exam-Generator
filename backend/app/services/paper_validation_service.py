@@ -165,7 +165,10 @@ def run_universal_validation(
             )
 
     paper_total_marks = student_paper.get("total_marks")
-    if not _is_pos_num(paper_total_marks):
+    marks_optional = paper_total_marks is None and (
+        not isinstance(paper_meta, Mapping) or paper_meta.get("total_marks") is None
+    )
+    if not marks_optional and not _is_pos_num(paper_total_marks):
         issues.append(
             build_issue(
                 severity="error",
@@ -444,7 +447,7 @@ def run_universal_validation(
                     token_sets.append((qid, sec_id, toks))
 
         qmarks = q.get("marks")
-        if not _is_pos_num(qmarks):
+        if not (marks_optional and qmarks is None) and not _is_pos_num(qmarks):
             issues.append(
                 build_issue(
                     severity="error",
@@ -595,11 +598,12 @@ def run_universal_validation(
                 sub_sum = 0.0
                 valid_subs = True
                 for s_idx, sub in enumerate(subs):
+                    sub_marks = sub.get("marks") if isinstance(sub, Mapping) else None
                     if (
                         not isinstance(sub, Mapping)
                         or not str(sub.get("label") or "").strip()
                         or not str(sub.get("question_text") or "").strip()
-                        or not _is_pos_num(sub.get("marks"))
+                        or (not (marks_optional and sub_marks is None) and not _is_pos_num(sub_marks))
                     ):
                         valid_subs = False
                         issues.append(
@@ -612,8 +616,8 @@ def run_universal_validation(
                                 recommended_action="Complete label, text, and positive marks for each subquestion.",
                             )
                         )
-                    else:
-                        sub_sum += float(sub["marks"])
+                    elif _is_pos_num(sub_marks):
+                        sub_sum += float(sub_marks)
                 if valid_subs and _is_pos_num(qmarks) and abs(sub_sum - float(qmarks)) > 1e-6:
                     issues.append(
                         build_issue(
@@ -656,6 +660,8 @@ def run_universal_validation(
 
     for sid, sec in section_map.items():
         sec_marks = sec.get("section_marks")
+        if marks_optional and sec_marks is None:
+            continue
         if not _is_pos_num(sec_marks):
             issues.append(
                 build_issue(

@@ -12,6 +12,7 @@ from app.services.configuration_service import (
     delete_paper_configuration,
     get_paper_configuration,
     list_paper_configurations,
+    update_paper_configuration,
 )
 from app.services.exceptions import ValidationError
 
@@ -50,6 +51,23 @@ def get_paper_configuration_detail(config_id: int) -> tuple[Response, int]:
     """Retrieve a single examination paper configuration by ID."""
     item = get_paper_configuration(get_db(), config_id)
     return jsonify({"status": "success", "data": item}), 200
+
+
+@configurations_bp.put("/paper-configurations/<int:config_id>")
+def put_paper_configuration(config_id: int) -> tuple[Response, int]:
+    """Update an existing draft examination paper configuration in place."""
+    payload = request.get_json(silent=False) if request.is_json else None
+    updated = update_paper_configuration(get_db(), config_id, payload)
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": "Examination paper configuration updated successfully.",
+                "data": updated,
+            }
+        ),
+        200,
+    )
 
 
 @configurations_bp.patch("/paper-configurations/<int:config_id>/template")

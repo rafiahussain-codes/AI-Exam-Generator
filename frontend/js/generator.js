@@ -53,6 +53,9 @@
     const submitBtn = document.getElementById("submit-config-btn");
     const generateBtn = document.getElementById("generate-paper-btn");
     const resetBtn = document.getElementById("reset-form-btn");
+    const cancelEditConfigBtn = document.getElementById("cancel-edit-config-btn");
+    const editingConfigBanner = document.getElementById("editing-config-banner");
+    const editingConfigBannerText = document.getElementById("editing-config-banner-text");
 
     const statusPanelEl = document.getElementById("generation-status-panel");
     const statusMsgEl = document.getElementById("generation-status-message");
@@ -127,6 +130,7 @@
     let pendingSelectTemplateId = null;
     let currentScopeSummary = null;
     let preselectedChapterIds = [];
+    let editingConfigId = null;
 
     function showAlert(type, message) {
         alertEl.className = `alert alert-${type}`;
@@ -406,6 +410,14 @@
         const sectionMarks = readSectionMarksOverrides();
         const customSectionsText = genCustomSectionsInput.value;
 
+        if (snapshot.total_marks === null && Object.keys(sectionMarks).length === 0 && !String(customSectionsText || "").trim()) {
+            marksPreviewBox.className = "marks-preview-box is-match";
+            const msgEl = document.createElement("div");
+            msgEl.textContent = "Total Marks: Optional / Unmarked (leave blank to generate without marks, or enter Total Marks above).";
+            marksPreviewBox.appendChild(msgEl);
+            return;
+        }
+
         const preview = viewer.computeBlueprintMarksPreview(snapshot, {
             sectionMarks,
             customSectionsText,
@@ -493,8 +505,9 @@
         if (!title) errors.title = "Examination title is required.";
         if (!academicSession) errors.academic_session = "Academic session is required.";
 
-        if (totalMarks === null || Number.isNaN(totalMarks) || totalMarks <= 0) {
-            errors.total_marks = "Total marks must be a whole number greater than 0.";
+        const rawMarksStr = String(marksInput.value || "").trim();
+        if (rawMarksStr !== "" && (totalMarks === null || Number.isNaN(totalMarks) || totalMarks <= 0 || totalMarks > 500)) {
+            errors.total_marks = "Total marks must be a whole number between 1 and 500.";
         }
         if (timeAllowed === null || Number.isNaN(timeAllowed) || timeAllowed < 5 || timeAllowed > 360) {
             errors.time_allowed_minutes = "Time allowed must be between 5 and 360 minutes.";
@@ -1002,35 +1015,51 @@
     }
 
     function renderDetailPanel(config) {
+        if (!config || !detailPanelEl || !detailGridEl) return;
         selectedConfig = config;
-        detailTitleEl.textContent = config.title;
+        detailTitleEl.textContent = config.title || `Configuration #${config.id}`;
         detailGridEl.textContent = "";
 
+        const chapList = Array.isArray(config.selected_chapters) && config.selected_chapters.length > 0
+            ? config.selected_chapters.join(", ")
+            : (Array.isArray(config.selected_chapter_ids) && config.selected_chapter_ids.length > 0
+                ? config.selected_chapter_ids.map((id) => `Chapter #${id}`).join(", ")
+                : "All Active Syllabus Scope (None specific)");
+
         const fields = [
+            ["Draft Title", config.title || "-"],
             ["Config ID", `#${config.id}`],
-            ["Class", config.class_name],
-            ["Subject", config.subject_name],
-            ["Curriculum", config.curriculum_name],
-            ["Examination Pattern", config.pattern_name],
-            ["Academic Session", config.academic_session],
-            ["Total Marks", String(config.total_marks)],
+            ["Class", config.class_name || "-"],
+            ["Subject", config.subject_name || "-"],
+            ["Curriculum & Board", config.curriculum_name || "-"],
+            ["Examination Pattern", config.pattern_name || "-"],
+            ["Academic Session", config.academic_session || "-"],
+            [
+                "Total Marks",
+                config.total_marks !== null && config.total_marks !== undefined
+                    ? String(config.total_marks)
+                    : "Unmarked (Optional)",
+            ],
             ["Time Allowed", `${config.time_allowed_minutes} minutes`],
-            ["Difficulty Level", config.difficulty_level],
+            ["Difficulty Level", config.difficulty_level || "-"],
             [
                 "Question Breakdown",
                 `${config.mcq_count} MCQs, ${config.short_question_count} Short, ${config.long_question_count} Long`,
             ],
+            ["Selected Chapters", chapList],
             [
-                "Number of A4 Pages",
-                config.target_a4_pages ? `${config.target_a4_pages} A4 page(s)` : "Automatic Pagination",
-            ],
-            [
-                "Associated Template",
+                "Selected Template",
                 config.template_name
                     ? `${config.template_name} (v${config.template_version_number || 1})`
                     : "Default (None)",
             ],
-            ["Status", config.status],
+            [
+                "Page Settings",
+                config.target_a4_pages
+                    ? `A4 (210mm × 297mm) · Target ${config.target_a4_pages} page(s)`
+                    : "A4 (210mm × 297mm) · Automatic Pagination",
+            ],
+            ["Status", config.status || "draft"],
             ["Instructions", config.instructions || "None"],
             ["Custom Instructions", config.custom_instructions || "None"],
         ];
@@ -1047,10 +1076,10 @@
         });
 
         detailPanelEl.hidden = false;
-        if (genTemplateSelect && config.template_id) {
-            genTemplateSelect.value = String(config.template_id);
+        if (genTemplateSelect) {
+            genTemplateSelect.value = config.template_id ? String(config.template_id) : "";
         }
-        if (genCustomInstructionsInput && config.custom_instructions !== undefined) {
+        if (genCustomInstructionsInput) {
             genCustomInstructionsInput.value = config.custom_instructions || "";
         }
         if (targetA4PagesSelect) {
@@ -1073,9 +1102,21 @@
 
     async function handleViewConfiguration(configId) {
         hideAlert();
+        const parsedId = Number(configId);
+        if (!Number.isInteger(parsedId) || parsedId <= 0) {
+            showAlert("error", "Invalid configuration ID.");
+            return;
+        }
         try {
-            const response = await api.getPaperConfiguration(configId);
+            const response = await api.getPaperConfiguration(parsedId);
+            if (!response || !response.data) {
+                showAlert("error", "Configuration details could not be loaded.");
+                return;
+            }
             renderDetailPanel(response.data);
+            if (detailPanelEl && typeof detailPanelEl.scrollIntoView === "function") {
+                detailPanelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
         } catch (error) {
             showAlert("error", `Could not load configuration details: ${error.message}`);
         }
@@ -1130,7 +1171,11 @@
             cpTd.textContent = `${item.curriculum_code} / ${item.pattern_name}`;
 
             const specsTd = document.createElement("td");
-            specsTd.textContent = `${item.total_marks} Marks (${item.difficulty_level})`;
+            const marksSummaryText =
+                item.total_marks !== null && item.total_marks !== undefined
+                    ? `${item.total_marks} Marks`
+                    : "Unmarked (Optional)";
+            specsTd.textContent = `${marksSummaryText} (${item.difficulty_level})`;
 
             const statusTd = document.createElement("td");
             const badge = document.createElement("span");
@@ -1154,13 +1199,13 @@
 
             const viewBtn = document.createElement("button");
             viewBtn.type = "button";
-            viewBtn.className = "btn btn-ghost";
+            viewBtn.className = "btn btn-ghost js-row-view-btn";
             viewBtn.textContent = "View";
             viewBtn.addEventListener("click", () => handleViewConfiguration(item.id));
 
             const delBtn = document.createElement("button");
             delBtn.type = "button";
-            delBtn.className = "btn btn-danger-outline";
+            delBtn.className = "btn btn-danger-outline js-row-delete-btn";
             delBtn.textContent = "Delete";
             delBtn.addEventListener("click", () => handleDeleteConfiguration(item.id, item.title));
 
@@ -1211,14 +1256,21 @@
             payload.target_a4_pages = targetA4PagesSelect.value ? Number(targetA4PagesSelect.value) : null;
         }
 
+        const isUpdating = Number.isInteger(editingConfigId) && editingConfigId > 0;
         submitBtn.disabled = true;
-        submitBtn.textContent = "Saving Configuration...";
+        submitBtn.textContent = isUpdating ? "Updating Configuration..." : "Saving Configuration...";
 
         try {
-            const response = await api.createPaperConfiguration(payload);
+            const response = isUpdating
+                ? await api.updatePaperConfiguration(editingConfigId, payload)
+                : await api.createPaperConfiguration(payload);
+            exitEditConfigurationMode();
             showAlert(
                 "success",
-                response.message || "Examination paper configuration saved successfully."
+                response.message ||
+                    (isUpdating
+                        ? "Examination paper configuration updated successfully."
+                        : "Examination paper configuration saved successfully.")
             );
             renderDetailPanel(response.data);
             await loadSavedConfigurations();
@@ -1234,7 +1286,7 @@
             return null;
         } finally {
             submitBtn.disabled = isGenerating;
-            submitBtn.textContent = "Save Configuration";
+            submitBtn.textContent = editingConfigId ? "Update Configuration" : "Save Configuration";
         }
     }
 
@@ -1247,6 +1299,13 @@
     async function handlePrimaryGenerateClick() {
         if (isGenerating) return;
         hideAlert();
+
+        if (editingConfigId) {
+            const updatedConfig = await saveCurrentFormDraft();
+            if (!updatedConfig) return;
+            await runGenerationRequest(updatedConfig.id, updatedConfig.title);
+            return;
+        }
 
         if (selectedConfig) {
             await runGenerationRequest(selectedConfig.id, selectedConfig.title);
@@ -1275,7 +1334,93 @@
         document.body.classList.remove("printing-student-paper", "printing-answer-key");
     });
 
+    function exitEditConfigurationMode() {
+        editingConfigId = null;
+        if (editingConfigBanner) {
+            editingConfigBanner.hidden = true;
+        }
+        if (cancelEditConfigBtn) {
+            cancelEditConfigBtn.hidden = true;
+        }
+        if (submitBtn) {
+            submitBtn.textContent = "Save Configuration";
+        }
+    }
+
+    async function enterEditConfigurationMode(configId) {
+        hideAlert();
+        clearFieldErrors();
+        try {
+            const res = await api.getPaperConfiguration(configId);
+            const cfg = res && res.data ? res.data : null;
+            if (!cfg) {
+                showAlert("error", "Unable to load configuration details for editing.");
+                return;
+            }
+            editingConfigId = cfg.id;
+            selectedConfig = cfg;
+
+            titleInput.value = cfg.title || "";
+            sessionInput.value = cfg.academic_session || "";
+            classSelect.value = cfg.class_id ? String(cfg.class_id) : "";
+            await handleClassChange({ preserveSubject: false });
+            if (cfg.subject_id) {
+                subjectSelect.value = String(cfg.subject_id);
+            }
+            curriculumSelect.value = cfg.curriculum_id ? String(cfg.curriculum_id) : "";
+            patternSelect.value = cfg.pattern_id ? String(cfg.pattern_id) : "";
+            marksInput.value =
+                cfg.total_marks !== null && cfg.total_marks !== undefined
+                    ? String(cfg.total_marks)
+                    : "";
+            timeInput.value =
+                cfg.time_allowed_minutes !== null && cfg.time_allowed_minutes !== undefined
+                    ? String(cfg.time_allowed_minutes)
+                    : "";
+            difficultySelect.value = cfg.difficulty_level || "Mixed";
+            mcqInput.value = String(cfg.mcq_count ?? 0);
+            shortInput.value = String(cfg.short_question_count ?? 0);
+            longInput.value = String(cfg.long_question_count ?? 0);
+            instructionsInput.value = cfg.instructions || "";
+            if (genCustomInstructionsInput) {
+                genCustomInstructionsInput.value = cfg.custom_instructions || "";
+            }
+            if (genTemplateSelect) {
+                genTemplateSelect.value = cfg.template_id ? String(cfg.template_id) : "";
+            }
+            if (targetA4PagesSelect) {
+                targetA4PagesSelect.value = cfg.target_a4_pages ? String(cfg.target_a4_pages) : "";
+            }
+            preselectedChapterIds = Array.isArray(cfg.selected_chapter_ids)
+                ? [...cfg.selected_chapter_ids]
+                : [];
+            await refreshScopeSummaryForSelection();
+            updateSelectedTemplateUI();
+            updateMarksPreview();
+            renderDetailPanel(cfg);
+
+            if (editingConfigBanner) {
+                editingConfigBanner.hidden = false;
+            }
+            if (editingConfigBannerText) {
+                editingConfigBannerText.textContent = `Editing Draft Configuration #${cfg.id}: ${cfg.title} (saving will update this draft in place without duplicating it)`;
+            }
+            if (cancelEditConfigBtn) {
+                cancelEditConfigBtn.hidden = false;
+            }
+            if (submitBtn) {
+                submitBtn.textContent = "Update Configuration";
+            }
+            if (form && typeof form.scrollIntoView === "function") {
+                form.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+        } catch (error) {
+            showAlert("error", error.message || "Failed to load configuration for editing.");
+        }
+    }
+
     function resetGeneratorForm() {
+        exitEditConfigurationMode();
         selectedConfig = null;
         preselectedChapterIds = [];
         form.reset();
@@ -1462,11 +1607,15 @@
         instructionsInput,
     ].forEach((el) => {
         el.addEventListener("input", () => {
-            selectedConfig = null;
+            if (!editingConfigId) {
+                selectedConfig = null;
+            }
             updateMarksPreview();
         });
         el.addEventListener("change", () => {
-            selectedConfig = null;
+            if (!editingConfigId) {
+                selectedConfig = null;
+            }
             updateMarksPreview();
         });
     });
@@ -1561,6 +1710,12 @@
     }
 
     resetBtn.addEventListener("click", resetGeneratorForm);
+    if (cancelEditConfigBtn) {
+        cancelEditConfigBtn.addEventListener("click", () => {
+            resetGeneratorForm();
+            showAlert("info", "Cancelled draft editing.");
+        });
+    }
     refreshConfigsBtn.addEventListener("click", loadSavedConfigurations);
     closeDetailBtn.addEventListener("click", () => {
         detailPanelEl.hidden = true;

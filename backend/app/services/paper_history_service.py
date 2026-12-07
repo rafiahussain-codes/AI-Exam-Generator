@@ -269,7 +269,7 @@ def _serialize_paper_metadata(row: sqlite3.Row) -> dict[str, Any]:
         ),
         "title": data["title"],
         "academic_session": data.get("academic_session") or "",
-        "total_marks": int(data["total_marks"]),
+        "total_marks": int(data["total_marks"]) if data.get("total_marks") is not None else None,
         "time_allowed": int(data["time_allowed"]),
         "target_a4_pages": (
             int(data["target_a4_pages"])
@@ -380,7 +380,7 @@ def create_generated_paper_record(
     conn: sqlite3.Connection,
     *,
     title: str,
-    total_marks: int,
+    total_marks: int | None,
     time_allowed: int,
     student_paper: Any,
     answer_key: Any,
@@ -407,7 +407,11 @@ def create_generated_paper_record(
     if not clean_title:
         raise ValidationError("title is required to save a generated paper.")
 
-    clean_marks = _validate_positive_int(total_marks, "total_marks")
+    clean_marks = (
+        _validate_positive_int(total_marks, "total_marks")
+        if total_marks is not None
+        else None
+    )
     clean_time = _validate_positive_int(time_allowed, "time_allowed")
     clean_status = status if status in SUPPORTED_PAPER_STATUSES else "draft_review"
 
@@ -1004,8 +1008,15 @@ def create_paper_revision(
         )
 
         final_title = new_title if new_title is not None else paper_row["title"]
+        existing_marks = (
+            int(paper_row["total_marks"])
+            if paper_row["total_marks"] is not None
+            else None
+        )
         final_marks = (
-            new_total_marks if new_total_marks is not None else int(paper_row["total_marks"])
+            new_total_marks
+            if new_total_marks is not None
+            else existing_marks
         )
         final_time = (
             new_time_allowed

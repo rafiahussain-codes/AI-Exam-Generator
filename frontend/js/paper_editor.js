@@ -38,9 +38,11 @@
     const tabPreviewBtn = document.getElementById("editor-tab-preview");
     const tabAnswerPreviewBtn = document.getElementById("editor-tab-answer-preview");
     const tabCompareBtn = document.getElementById("editor-tab-compare");
+    const tabExportBtn = document.getElementById("editor-tab-export");
     const modeEditEl = document.getElementById("editor-mode-edit");
     const modePreviewEl = document.getElementById("editor-mode-preview");
     const modeCompareEl = document.getElementById("editor-mode-compare");
+    const modeExportEl = document.getElementById("editor-mode-export");
     const studentPreviewContainer = document.getElementById("editor-student-preview-container");
     const answerPreviewContainer = document.getElementById("editor-answer-preview-container");
 
@@ -117,6 +119,23 @@
     const compareToSel = document.getElementById("compare-to-select");
     const runCompareBtn = document.getElementById("editor-run-compare-btn");
     const compareResultsEl = document.getElementById("editor-compare-results");
+
+    const exportRevSel = document.getElementById("export-revision-select");
+    const exportDocTypeSel = document.getElementById("export-doc-type-select");
+    const exportDocTypeHint = document.getElementById("export-doc-type-hint");
+    const exportFormatSel = document.getElementById("export-format-select");
+    const exportA4PagesSel = document.getElementById("export-target-a4-pages");
+    const exportReadinessBox = document.getElementById("export-readiness-box");
+    const exportWarningsPanel = document.getElementById("export-warnings-panel");
+    const exportWarningsList = document.getElementById("export-warnings-list");
+    const exportAckWarningsBtn = document.getElementById("export-ack-warnings-btn");
+    const exportStatusEl = document.getElementById("editor-export-status");
+    const exportPreviewBtn = document.getElementById("editor-export-preview-btn");
+    const exportRunBtn = document.getElementById("editor-export-run-btn");
+    const exportDownloadLatestBtn = document.getElementById("editor-export-download-latest-btn");
+    const refreshExportsBtn = document.getElementById("editor-refresh-exports-btn");
+    const exportsBodyEl = document.getElementById("editor-exports-body");
+    let latestExportRecord = null;
 
     if (!paperSelect || !workspaceEl) {
         return;
@@ -204,12 +223,13 @@
     }
 
     function setActiveWorkspaceTab(tabName) {
-        [tabEditBtn, tabPreviewBtn, tabAnswerPreviewBtn, tabCompareBtn].forEach((b) => {
+        [tabEditBtn, tabPreviewBtn, tabAnswerPreviewBtn, tabCompareBtn, tabExportBtn].forEach((b) => {
             if (b) b.classList.remove("is-active");
         });
         modeEditEl.hidden = true;
         modePreviewEl.hidden = true;
         modeCompareEl.hidden = true;
+        if (modeExportEl) modeExportEl.hidden = true;
 
         if (tabName === "preview") {
             tabPreviewBtn.classList.add("is-active");
@@ -230,6 +250,14 @@
             tabCompareBtn.classList.add("is-active");
             modeCompareEl.hidden = false;
             populateCompareSelectors();
+        } else if (tabName === "export") {
+            if (tabExportBtn) tabExportBtn.classList.add("is-active");
+            if (modeExportEl) modeExportEl.hidden = false;
+            populateExportSelectors();
+            if (activePaper) {
+                refreshExportReadinessAndPreview();
+                loadPaperExportsHistory(activePaper.id);
+            }
         } else {
             tabEditBtn.classList.add("is-active");
             modeEditEl.hidden = false;
@@ -272,7 +300,10 @@
             branding,
             activePaper.blueprint || null,
             studentPreviewContainer,
-            { subjectConfig: activePaper.subject_config || null }
+            {
+                subjectConfig: activePaper.subject_config || null,
+                targetA4Pages: activePaper.target_a4_pages ?? null,
+            }
         );
     }
 
@@ -346,21 +377,28 @@
     function readSubquestionsFromContainer(container) {
         const rows = Array.from(container.querySelectorAll(".editor-subq-row"));
         if (rows.length === 0) return null;
-        return rows.map((row) => ({
-            label: row.children[0].value.trim(),
-            question_text: row.children[1].value.trim(),
-            marks: Number(row.children[2].value),
-            correct_answer: row.children[3].value.trim() || null,
-        }));
+        return rows.map((row) => {
+            const rawM = String(row.children[2].value || "").trim();
+            return {
+                label: row.children[0].value.trim(),
+                question_text: row.children[1].value.trim(),
+                marks: rawM === "" ? null : Number(rawM),
+                correct_answer: row.children[3].value.trim() || null,
+            };
+        });
     }
 
     function renderSummaryHeader() {
         if (!activePaper) return;
         const revNum = activePaper.current_revision_number || 1;
         titleEl.textContent = activePaper.title || "Examination Paper";
+        const totalMarksText =
+            activePaper.total_marks !== null && activePaper.total_marks !== undefined
+                ? `Total Marks: ${activePaper.total_marks}`
+                : "Unmarked (Optional)";
         subtitleEl.textContent = `${activePaper.class_name || "Class"} • ${
             activePaper.subject_name || "Subject"
-        } • Total Marks: ${activePaper.total_marks} • Time: ${activePaper.time_allowed} mins`;
+        } • ${totalMarksText} • Time: ${activePaper.time_allowed} mins`;
         revBadgeEl.textContent = `Revision ${revNum}`;
         if (activePaper.is_export_ready) {
             readinessBadgeEl.textContent = "Ready for Export";
@@ -384,7 +422,9 @@
                 activePaper.target_a4_pages !== undefined && activePaper.target_a4_pages !== null
                     ? activePaper.target_a4_pages
                     : paper.target_a4_pages;
-            paperA4PagesSel.value = rawPages != null ? String(rawPages) : "";
+            const pageStr = rawPages != null ? String(rawPages) : "";
+            paperA4PagesSel.value = pageStr;
+            if (exportA4PagesSel) exportA4PagesSel.value = pageStr;
         }
 
         const sections = Array.isArray(paper.sections) ? paper.sections : [];
@@ -860,8 +900,250 @@
                 revisionsBodyEl.appendChild(tr);
             });
             populateCompareSelectors();
+            populateExportSelectors();
         } catch (err) {
             showAlert("error", `Failed to load revision history: ${err.message}`);
+        }
+    }
+
+    function showExportStatus(type, msg) {
+        if (!exportStatusEl) return;
+        exportStatusEl.className = `alert alert-${type} form-field-spaced`;
+        exportStatusEl.textContent = msg;
+        exportStatusEl.hidden = false;
+    }
+
+    function hideExportStatus() {
+        if (!exportStatusEl) return;
+        exportStatusEl.hidden = true;
+        exportStatusEl.textContent = "";
+    }
+
+    function populateExportSelectors() {
+        if (!exportRevSel) return;
+        const prev = exportRevSel.value;
+        exportRevSel.replaceChildren();
+        const sortedDesc = [...revisionsCache].sort(
+            (a, b) => Number(b.revision_number) - Number(a.revision_number)
+        );
+        sortedDesc.forEach((rev) => {
+            const opt = createEl(
+                "option",
+                "",
+                `Revision ${rev.revision_number} (${rev.change_source})`
+            );
+            opt.value = String(rev.revision_number);
+            exportRevSel.appendChild(opt);
+        });
+        if (prev && sortedDesc.some((r) => String(r.revision_number) === prev)) {
+            exportRevSel.value = prev;
+        } else if (activePaper && activePaper.current_revision_number) {
+            exportRevSel.value = String(activePaper.current_revision_number);
+        }
+
+        if (exportA4PagesSel && activePaper) {
+            const paperObj = activePaper.paper || {};
+            const rawPages =
+                activePaper.target_a4_pages != null
+                    ? activePaper.target_a4_pages
+                    : paperObj.target_a4_pages;
+            exportA4PagesSel.value = rawPages != null ? String(rawPages) : "";
+        }
+    }
+
+    function renderExportReadinessBox(previewData) {
+        if (!exportReadinessBox || !previewData) return;
+        exportReadinessBox.replaceChildren();
+        const ready = Boolean(previewData.is_export_ready);
+        const r = previewData.readiness || {};
+        const sum = r.summary || {};
+
+        let statusText = "Ready to Export";
+        let boxClass = "phase-notice is-ready form-field-spaced";
+        if (!ready) {
+            if ((sum.errors || 0) > 0 || r.paper_status === "needs_fixes") {
+                statusText = `Needs Fixes (${sum.errors || 0} blocking error(s))`;
+                boxClass = "phase-notice is-missing form-field-spaced";
+            } else {
+                statusText = `Warnings Requiring Acknowledgement (${sum.unacknowledged_warnings || 0} warning(s))`;
+                boxClass = "phase-notice is-warn form-field-spaced";
+            }
+        }
+        exportReadinessBox.className = boxClass;
+        const strong = createEl("strong", "", `Revision ${previewData.revision_number}: ${statusText}`);
+        exportReadinessBox.appendChild(strong);
+
+        const reqTxt =
+            previewData.requested_a4_pages != null
+                ? `${previewData.requested_a4_pages}`
+                : "Automatic Pagination";
+        const pMeta = createEl("p", "", `Page Size: A4 (210mm × 297mm) · Requested pages: ${reqTxt}`);
+        exportReadinessBox.appendChild(pMeta);
+
+        if (ready) {
+            if (previewData.format === "pdf" && previewData.page_count_verified) {
+                const targetStatus =
+                    previewData.requested_a4_pages == null
+                        ? "Automatic Pagination"
+                        : previewData.pagination_target_achieved
+                        ? "Pagination target achieved."
+                        : "Pagination target not achieved.";
+                exportReadinessBox.appendChild(
+                    createEl(
+                        "p",
+                        "",
+                        `Actual PDF pages: ${previewData.actual_page_count} · Status: ${targetStatus}`
+                    )
+                );
+            } else if (previewData.format === "docx") {
+                exportReadinessBox.appendChild(
+                    createEl("p", "", "Actual DOCX pages: Page count not verified (no document renderer)")
+                );
+            }
+            if (previewData.pagination_warning) {
+                exportReadinessBox.appendChild(
+                    createEl("p", "field-hint", `Pagination Warning: ${previewData.pagination_warning}`)
+                );
+            }
+            if (previewData.font_warning) {
+                exportReadinessBox.appendChild(
+                    createEl("p", "field-hint", previewData.font_warning)
+                );
+            }
+        }
+    }
+
+    async function refreshExportReadinessAndPreview() {
+        if (!activePaper || !exportReadinessBox) return;
+        const revNum = Number((exportRevSel && exportRevSel.value) || activePaper.current_revision_number);
+        const fmt = (exportFormatSel && exportFormatSel.value) || "pdf";
+        const docType = (exportDocTypeSel && exportDocTypeSel.value) || "student_paper";
+        const reqPages = exportA4PagesSel && exportA4PagesSel.value ? Number(exportA4PagesSel.value) : null;
+
+        exportReadinessBox.className = "phase-notice form-field-spaced";
+        exportReadinessBox.textContent = "Checking export readiness and A4 pagination...";
+        try {
+            const [res, valRes] = await Promise.all([
+                api.previewPaperExport(activePaper.id, {
+                    revision_number: revNum,
+                    format: fmt,
+                    document_type: docType,
+                    target_a4_pages: reqPages,
+                }),
+                api.getPaperValidation(activePaper.id, revNum).catch(() => null),
+            ]);
+            renderExportReadinessBox(res.data);
+            renderExportWarningsPanel(valRes && valRes.data ? valRes.data : null);
+        } catch (err) {
+            exportReadinessBox.className = "phase-notice is-missing form-field-spaced";
+            exportReadinessBox.textContent = err.message || "Unable to verify export readiness.";
+        }
+    }
+
+    function renderExportWarningsPanel(valWrapper) {
+        if (!exportWarningsPanel || !exportWarningsList || !exportAckWarningsBtn) return;
+        exportWarningsList.replaceChildren();
+        const report = valWrapper && valWrapper.validation_report ? valWrapper.validation_report : null;
+        const issues = report && Array.isArray(report.issues) ? report.issues : [];
+        const ackSet = new Set(
+            (valWrapper && valWrapper.acknowledged_warning_ids) ||
+                (report && report.acknowledged_warning_ids) ||
+                []
+        );
+        const blockingOrWarn = issues.filter(
+            (i) => i.severity === "error" || (i.severity === "warning" && !ackSet.has(i.issue_id))
+        );
+        if (blockingOrWarn.length === 0) {
+            exportWarningsPanel.hidden = true;
+            exportAckWarningsBtn.hidden = true;
+            return;
+        }
+        exportWarningsPanel.hidden = false;
+        const unackWarnings = blockingOrWarn.filter((i) => i.severity === "warning");
+        exportAckWarningsBtn.hidden = unackWarnings.length === 0;
+        exportAckWarningsBtn.dataset.warnIds = JSON.stringify(unackWarnings.map((w) => w.issue_id));
+
+        blockingOrWarn.slice(0, 30).forEach((iss) => {
+            const card = createEl("div", `validation-issue-card sev-${iss.severity}`);
+            const qids =
+                Array.isArray(iss.affected_question_ids) && iss.affected_question_ids.length
+                    ? ` · Questions: ${iss.affected_question_ids.join(", ")}`
+                    : "";
+            card.append(
+                createEl("strong", "", `[${String(iss.severity || "").toUpperCase()}] ${iss.rule_code}${qids}`),
+                createEl("div", "", iss.message || "")
+            );
+            exportWarningsList.appendChild(card);
+        });
+    }
+
+    async function loadPaperExportsHistory(paperId) {
+        if (!exportsBodyEl) return;
+        exportsBodyEl.replaceChildren();
+        try {
+            const res = await api.listPaperExports(paperId);
+            const items = res.data || [];
+            if (items.length === 0) {
+                const tr = document.createElement("tr");
+                const td = createEl("td", "field-hint", "No exports generated for this paper yet.");
+                td.colSpan = 8;
+                tr.appendChild(td);
+                exportsBodyEl.appendChild(tr);
+                return;
+            }
+            items.forEach((item) => {
+                const tr = document.createElement("tr");
+                const reqTxt =
+                    item.requested_a4_pages != null
+                        ? `${item.requested_a4_pages} Page(s)`
+                        : "Automatic";
+                const actTxt =
+                    item.page_count_verified && item.actual_page_count != null
+                        ? `${item.actual_page_count} Page(s)`
+                        : "Page count not verified";
+                const statusTxt =
+                    item.pagination_target_achieved === false
+                        ? "Target Not Achieved"
+                        : item.pagination_target_achieved === true
+                        ? "Target Achieved"
+                        : "Generated";
+                tr.append(
+                    createEl("td", "", item.created_at || ""),
+                    createEl("td", "", `Rev ${item.revision_number}`),
+                    createEl(
+                        "td",
+                        "",
+                        item.document_type === "answer_key" ? "Answer Key" : "Student Paper"
+                    ),
+                    createEl("td", "", String(item.format || "").toUpperCase()),
+                    createEl("td", "", reqTxt),
+                    createEl("td", "", actTxt),
+                    createEl("td", "", statusTxt)
+                );
+                const tdDl = document.createElement("td");
+                const dlBtn = createEl("button", "btn btn-secondary btn-sm", "Download");
+                dlBtn.type = "button";
+                dlBtn.addEventListener("click", async () => {
+                    hideExportStatus();
+                    dlBtn.disabled = true;
+                    try {
+                        await api.downloadPaperExport(paperId, item.export_uid, item.filename);
+                    } catch (err) {
+                        showExportStatus("error", `Download Failed: ${err.message}`);
+                    } finally {
+                        dlBtn.disabled = false;
+                    }
+                });
+                tdDl.appendChild(dlBtn);
+                tr.appendChild(tdDl);
+                exportsBodyEl.appendChild(tr);
+            });
+        } catch (err) {
+            const tr = document.createElement("tr");
+            const td = createEl("td", "field-hint", err.message || "Unable to load export history.");
+            td.colSpan = 8;
+            tr.appendChild(td);
+            exportsBodyEl.appendChild(tr);
         }
     }
 
@@ -883,6 +1165,11 @@
         renderProposalBox();
         renderValidationPanel();
         loadRevisionsTable(paperObj.id);
+        if (modeExportEl && !modeExportEl.hidden) {
+            populateExportSelectors();
+            refreshExportReadinessAndPreview();
+            loadPaperExportsHistory(paperObj.id);
+        }
         if (!modePreviewEl.hidden) {
             if (!studentPreviewContainer.hidden) {
                 renderStudentPreview();
@@ -962,6 +1249,9 @@
     tabPreviewBtn.addEventListener("click", () => setActiveWorkspaceTab("preview"));
     tabAnswerPreviewBtn.addEventListener("click", () => setActiveWorkspaceTab("answer_preview"));
     tabCompareBtn.addEventListener("click", () => setActiveWorkspaceTab("compare"));
+    if (tabExportBtn) {
+        tabExportBtn.addEventListener("click", () => setActiveWorkspaceTab("export"));
+    }
 
     editTypeSel.addEventListener("change", () =>
         updateTypeFormVisibility(editTypeSel, editOptsWrap, editTypeHintEl)
@@ -1034,7 +1324,7 @@
         const payload = {
             expected_revision_number: activePaper.current_revision_number,
             question_type: editTypeSel.value,
-            marks: Number(editMarksInput.value),
+            marks: String(editMarksInput.value || "").trim() === "" ? null : Number(editMarksInput.value),
             difficulty_level: editDiffSel.value,
             question_text: editTextInput.value.trim(),
             correct_answer: editAnswerInput.value.trim() || null,
@@ -1075,7 +1365,7 @@
             expected_revision_number: activePaper.current_revision_number,
             section_id: addSectionSel.value,
             question_type: addTypeSel.value,
-            marks: Number(addMarksInput.value),
+            marks: String(addMarksInput.value || "").trim() === "" ? null : Number(addMarksInput.value),
             difficulty_level: addDiffSel.value,
             question_text: addTextInput.value.trim(),
             correct_answer: addAnswerInput.value.trim() || null,
@@ -1269,6 +1559,163 @@
             runCompareBtn.disabled = false;
         }
     });
+
+    if (exportDocTypeSel) {
+        exportDocTypeSel.addEventListener("change", () => {
+            const isAk = exportDocTypeSel.value === "answer_key";
+            if (exportDocTypeHint) {
+                exportDocTypeHint.textContent = isAk
+                    ? "Answer Key exports separately and paginates independently."
+                    : "Student exports never include answer keys.";
+            }
+            if (exportA4PagesSel) {
+                exportA4PagesSel.disabled = isAk;
+            }
+            refreshExportReadinessAndPreview();
+        });
+    }
+    if (exportRevSel) {
+        exportRevSel.addEventListener("change", () => refreshExportReadinessAndPreview());
+    }
+    if (exportFormatSel) {
+        exportFormatSel.addEventListener("change", () => refreshExportReadinessAndPreview());
+    }
+    if (exportA4PagesSel) {
+        exportA4PagesSel.addEventListener("change", async () => {
+            if (!activePaper) return;
+            const nextPages = exportA4PagesSel.value ? Number(exportA4PagesSel.value) : null;
+            if (paperA4PagesSel) {
+                paperA4PagesSel.value = exportA4PagesSel.value;
+            }
+            try {
+                const res = await api.updatePaperStructure(activePaper.id, {
+                    expected_revision_number: activePaper.current_revision_number,
+                    target_a4_pages: nextPages,
+                    change_note: "Updated Number of Pages (A4) for export",
+                });
+                applyLoadedPaper(res.data);
+                populateExportSelectors();
+            } catch {
+                // Still preview with requested target even if non-current revision is selected
+            }
+            refreshExportReadinessAndPreview();
+        });
+    }
+    if (exportPreviewBtn) {
+        exportPreviewBtn.addEventListener("click", () => {
+            hideExportStatus();
+            refreshExportReadinessAndPreview();
+        });
+    }
+    if (exportRunBtn) {
+        exportRunBtn.addEventListener("click", async () => {
+            if (!activePaper) return;
+            hideExportStatus();
+            const revNum = Number(
+                (exportRevSel && exportRevSel.value) || activePaper.current_revision_number
+            );
+            const fmt = (exportFormatSel && exportFormatSel.value) || "pdf";
+            const docType = (exportDocTypeSel && exportDocTypeSel.value) || "student_paper";
+            const reqPages =
+                exportA4PagesSel && exportA4PagesSel.value ? Number(exportA4PagesSel.value) : null;
+
+            exportRunBtn.disabled = true;
+            exportRunBtn.textContent = "Exporting...";
+            showExportStatus("info", "Exporting document...");
+            try {
+                const res = await api.exportPaper(activePaper.id, {
+                    revision_number: revNum,
+                    format: fmt,
+                    document_type: docType,
+                    target_a4_pages: reqPages,
+                });
+                const exp = res.data;
+                latestExportRecord = exp;
+                if (exportDownloadLatestBtn) {
+                    exportDownloadLatestBtn.hidden = false;
+                }
+                const pageNote =
+                    exp.format === "pdf" && exp.page_count_verified
+                        ? ` (${exp.actual_page_count} A4 page(s))`
+                        : " (Page count not verified)";
+                const msg =
+                    exp.pagination_target_achieved === false && exp.pagination_warning
+                        ? `Export Successful: ${exp.filename}${pageNote}. Warning: ${exp.pagination_warning}`
+                        : `Export Successful: ${exp.filename}${pageNote}`;
+                showExportStatus(
+                    exp.pagination_target_achieved === false ? "warning" : "success",
+                    msg
+                );
+                await api.downloadPaperExport(activePaper.id, exp.export_uid, exp.filename);
+                await loadPaperExportsHistory(activePaper.id);
+                await refreshExportReadinessAndPreview();
+            } catch (err) {
+                showExportStatus(
+                    "error",
+                    `Export Failed: ${err.message || "Paper is not ready for export."}`
+                );
+            } finally {
+                exportRunBtn.disabled = false;
+                exportRunBtn.textContent = "Export";
+            }
+        });
+    }
+    if (exportDownloadLatestBtn) {
+        exportDownloadLatestBtn.addEventListener("click", async () => {
+            if (!activePaper || !latestExportRecord) return;
+            hideExportStatus();
+            exportDownloadLatestBtn.disabled = true;
+            try {
+                await api.downloadPaperExport(
+                    activePaper.id,
+                    latestExportRecord.export_uid,
+                    latestExportRecord.filename
+                );
+            } catch (err) {
+                showExportStatus("error", `Download Failed: ${err.message}`);
+            } finally {
+                exportDownloadLatestBtn.disabled = false;
+            }
+        });
+    }
+    if (exportAckWarningsBtn) {
+        exportAckWarningsBtn.addEventListener("click", async () => {
+            if (!activePaper) return;
+            const revNum = Number(
+                (exportRevSel && exportRevSel.value) || activePaper.current_revision_number
+            );
+            let warnIds = [];
+            try {
+                warnIds = JSON.parse(exportAckWarningsBtn.dataset.warnIds || "[]");
+            } catch {
+                warnIds = [];
+            }
+            if (!Array.isArray(warnIds) || warnIds.length === 0) return;
+            exportAckWarningsBtn.disabled = true;
+            try {
+                const res = await api.acknowledgePaperWarnings(activePaper.id, warnIds, revNum);
+                if (revNum === Number(activePaper.current_revision_number) && res && res.data) {
+                    activePaper.validation_report = res.data;
+                    activePaper.acknowledged_warning_ids = res.data.acknowledged_warning_ids || [];
+                    activePaper.is_export_ready = Boolean(res.data.export_ready);
+                    activePaper.status = activePaper.is_export_ready ? "ready_for_export" : activePaper.status;
+                    renderSummaryHeader();
+                    renderValidationPanel();
+                }
+                showExportStatus("success", `Acknowledged ${warnIds.length} warning(s) for Revision ${revNum}.`);
+                await refreshExportReadinessAndPreview();
+            } catch (err) {
+                showExportStatus("error", err.message || "Failed to acknowledge warnings.");
+            } finally {
+                exportAckWarningsBtn.disabled = false;
+            }
+        });
+    }
+    if (refreshExportsBtn) {
+        refreshExportsBtn.addEventListener("click", () => {
+            if (activePaper) loadPaperExportsHistory(activePaper.id);
+        });
+    }
 
     window.ExamCraftPaperEditor = {
         initPaperEditor,

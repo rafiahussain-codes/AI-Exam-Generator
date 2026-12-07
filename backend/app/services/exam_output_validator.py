@@ -102,7 +102,7 @@ EXAM_OUTPUT_GEMINI_SCHEMA: dict[str, Any] = {
         "curriculum": {"type": "STRING"},
         "examination_pattern": {"type": "STRING"},
         "examination_title": {"type": "STRING"},
-        "total_marks": {"type": "INTEGER"},
+        "total_marks": {"type": "INTEGER", "nullable": True},
         "time_allowed_minutes": {"type": "INTEGER"},
         "selected_chapters": {"type": "ARRAY", "items": {"type": "STRING"}},
         "sections": {
@@ -124,7 +124,7 @@ EXAM_OUTPUT_GEMINI_SCHEMA: dict[str, Any] = {
                         "type": "STRING",
                         "enum": [*SUPPORTED_QUESTION_TYPES, "mixed"],
                     },
-                    "section_marks": {"type": "NUMBER"},
+                    "section_marks": {"type": "NUMBER", "nullable": True},
                 },
             },
         },
@@ -155,7 +155,7 @@ EXAM_OUTPUT_GEMINI_SCHEMA: dict[str, Any] = {
                         "enum": list(SUPPORTED_QUESTION_TYPES),
                     },
                     "question_text": {"type": "STRING"},
-                    "marks": {"type": "NUMBER"},
+                    "marks": {"type": "NUMBER", "nullable": True},
                     "difficulty_level": {
                         "type": "STRING",
                         "enum": list(SUPPORTED_DIFFICULTIES),
@@ -180,7 +180,7 @@ EXAM_OUTPUT_GEMINI_SCHEMA: dict[str, Any] = {
                             "properties": {
                                 "label": {"type": "STRING"},
                                 "question_text": {"type": "STRING"},
-                                "marks": {"type": "NUMBER"},
+                                "marks": {"type": "NUMBER", "nullable": True},
                                 "correct_answer": {"type": "STRING", "nullable": True},
                             },
                         },
@@ -292,16 +292,29 @@ def validate_exam_schema(data: dict[str, Any]) -> list[dict[str, str]]:
                 _err("schema_validation", f"$.{str_key}", "invalid_string", f"'{str_key}' must be a non-empty string.")
             )
 
-    for int_key in ("total_marks", "time_allowed_minutes"):
-        if int_key in data and (not _is_strict_int(data[int_key]) or data[int_key] <= 0):
+    marks_optional = data.get("total_marks") is None
+    if "total_marks" in data and data["total_marks"] is not None:
+        if not _is_strict_int(data["total_marks"]) or data["total_marks"] <= 0:
             errors.append(
                 _err(
                     "schema_validation",
-                    f"$.{int_key}",
+                    "$.total_marks",
                     "invalid_positive_int",
-                    f"'{int_key}' must be an integer greater than 0.",
+                    "'total_marks' must be an integer greater than 0 when provided.",
                 )
             )
+    if "time_allowed_minutes" in data and (
+        not _is_strict_int(data["time_allowed_minutes"])
+        or data["time_allowed_minutes"] <= 0
+    ):
+        errors.append(
+            _err(
+                "schema_validation",
+                "$.time_allowed_minutes",
+                "invalid_positive_int",
+                "'time_allowed_minutes' must be an integer greater than 0.",
+            )
+        )
 
     if "selected_chapters" in data:
         sc = data["selected_chapters"]
@@ -353,7 +366,10 @@ def validate_exam_schema(data: dict[str, Any]) -> list[dict[str, str]]:
                             f"Unsupported section question_type '{sec['question_type']}'.",
                         )
                     )
-                if "section_marks" in sec and not _is_positive_number(sec["section_marks"]):
+                if "section_marks" in sec and not (
+                    (marks_optional and sec["section_marks"] is None)
+                    or _is_positive_number(sec["section_marks"])
+                ):
                     errors.append(_err("schema_validation", f"{sec_path}.section_marks", "invalid_marks", "'section_marks' must be a positive number."))
 
     if "questions" in data:
@@ -388,7 +404,10 @@ def validate_exam_schema(data: dict[str, Any]) -> list[dict[str, str]]:
                     )
                 if "question_text" in q and not _is_non_empty_str(q["question_text"]):
                     errors.append(_err("schema_validation", f"{q_path}.question_text", "invalid_string", "'question_text' must be a non-empty string."))
-                if "marks" in q and not _is_positive_number(q["marks"]):
+                if "marks" in q and not (
+                    (marks_optional and q["marks"] is None)
+                    or _is_positive_number(q["marks"])
+                ):
                     errors.append(_err("schema_validation", f"{q_path}.marks", "invalid_marks", "'marks' must be a positive number."))
                 if "difficulty_level" in q and q["difficulty_level"] not in SUPPORTED_DIFFICULTIES:
                     errors.append(
@@ -429,7 +448,10 @@ def validate_exam_schema(data: dict[str, Any]) -> list[dict[str, str]]:
                                 errors.append(_err("schema_validation", f"{s_path}.label", "invalid_string", "Subquestion 'label' must be a non-empty string."))
                             if "question_text" in sub and not _is_non_empty_str(sub["question_text"]):
                                 errors.append(_err("schema_validation", f"{s_path}.question_text", "invalid_string", "Subquestion 'question_text' must be a non-empty string."))
-                            if "marks" in sub and not _is_positive_number(sub["marks"]):
+                            if "marks" in sub and not (
+                                (marks_optional and sub["marks"] is None)
+                                or _is_positive_number(sub["marks"])
+                            ):
                                 errors.append(_err("schema_validation", f"{s_path}.marks", "invalid_marks", "Subquestion 'marks' must be a positive number."))
                             if "correct_answer" in sub and sub["correct_answer"] is not None and not isinstance(sub["correct_answer"], str):
                                 errors.append(_err("schema_validation", f"{s_path}.correct_answer", "invalid_string", "Subquestion 'correct_answer' must be a string or null."))
@@ -518,17 +540,20 @@ def validate_exam_semantics(data: dict[str, Any]) -> tuple[list[dict[str, str]],
             if len(subs) == 0:
                 errors.append(_err("semantic_validation", f"{q_path}.subquestions", "empty_subquestions_list", "'subquestions' must be null or contain at least 1 subquestion."))
             else:
-                sub_marks_sum = sum(float(s["marks"]) for s in subs if _is_positive_number(s.get("marks")))
-                parent_marks = float(q["marks"]) if _is_positive_number(q.get("marks")) else 0.0
-                if abs(sub_marks_sum - parent_marks) > 1e-6:
-                    errors.append(
-                        _err(
-                            "semantic_validation",
-                            f"{q_path}.subquestions",
-                            "subquestion_marks_mismatch",
-                            f"Subquestions marks sum ({sub_marks_sum}) does not equal parent question marks ({parent_marks}).",
+                parent_has_marks = _is_positive_number(q.get("marks"))
+                subs_have_marks = any(_is_positive_number(s.get("marks")) for s in subs)
+                if parent_has_marks or subs_have_marks:
+                    sub_marks_sum = sum(float(s["marks"]) for s in subs if _is_positive_number(s.get("marks")))
+                    parent_marks = float(q["marks"]) if parent_has_marks else 0.0
+                    if abs(sub_marks_sum - parent_marks) > 1e-6:
+                        errors.append(
+                            _err(
+                                "semantic_validation",
+                                f"{q_path}.subquestions",
+                                "subquestion_marks_mismatch",
+                                f"Subquestions marks sum ({sub_marks_sum}) does not equal parent question marks ({parent_marks}).",
+                            )
                         )
-                    )
 
         if q.get("source_document_id") is None and q.get("source_chunk_id") is None:
             warnings.append(f"Question {qid or idx + 1} has no linked source document/chunk ID.")

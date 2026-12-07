@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, jsonify, request
+from pathlib import Path
+
+from flask import Blueprint, current_app, jsonify, request, send_file
 from flask.wrappers import Response
 
 from app.database import get_db
 from app.services.exceptions import NotFoundError, ValidationError
+from app.services.paper_export_service import (
+    export_paper_document,
+    get_export_download_file,
+    list_paper_exports,
+    preview_export_readiness_and_pagination,
+)
 from app.services.paper_history_service import (
     compare_paper_revisions,
     create_paper_revision,
@@ -460,3 +468,79 @@ def post_reject_question_proposal(
         ),
         200,
     )
+
+
+@papers_bp.post("/papers/<int:paper_id>/export/preview")
+def post_preview_paper_export(paper_id: int) -> tuple[Response, int]:
+    """Preview readiness and A4 pagination metrics for a specific paper revision before downloading."""
+    payload = _require_json_object()
+    storage_dir = Path(current_app.config["STORAGE_DIR"])
+    has_override = "target_a4_pages" in payload
+    result = preview_export_readiness_and_pagination(
+        get_db(),
+        paper_id,
+        revision_number=payload.get("revision_number"),
+        export_format=payload.get("format", "pdf"),
+        document_type=payload.get("document_type", "student_paper"),
+        storage_dir=storage_dir,
+        target_a4_pages=payload.get("target_a4_pages"),
+        has_target_override=has_override,
+        app_config=current_app.config,
+    )
+    return jsonify({"status": "success", "data": result}), 200
+
+
+@papers_bp.post("/papers/<int:paper_id>/export")
+def post_export_paper(paper_id: int) -> tuple[Response, int]:
+    """Generate a validated DOCX or PDF export for an exact saved revision and record metadata."""
+    payload = _require_json_object()
+    storage_dir = Path(current_app.config["STORAGE_DIR"])
+    has_override = "target_a4_pages" in payload
+    exported = export_paper_document(
+        get_db(),
+        paper_id,
+        revision_number=payload.get("revision_number"),
+        export_format=payload.get("format"),
+        document_type=payload.get("document_type", "student_paper"),
+        storage_dir=storage_dir,
+        target_a4_pages=payload.get("target_a4_pages"),
+        has_target_override=has_override,
+        app_config=current_app.config,
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": (
+                    f"Exported {exported['document_type'].replace('_', ' ')} "
+                    f"({exported['format'].upper()}) for Revision {exported['revision_number']}."
+                ),
+                "data": exported,
+            }
+        ),
+        201,
+    )
+
+
+@papers_bp.get("/papers/<int:paper_id>/exports")
+def get_paper_exports_list(paper_id: int) -> tuple[Response, int]:
+    """List export metadata records for a saved paper without exposing server paths."""
+    items = list_paper_exports(get_db(), paper_id)
+    return jsonify({"status": "success", "data": items}), 200
+
+
+@papers_bp.get("/papers/<int:paper_id>/exports/<export_uid>/download")
+def get_paper_export_download(paper_id: int, export_uid: str) -> Response:
+    """Download a previously exported DOCX or PDF artifact safely."""
+    storage_dir = Path(current_app.config["STORAGE_DIR"])
+    file_path, mime_type, filename = get_export_download_file(
+        get_db(), paper_id, export_uid, storage_dir
+    )
+    response = send_file(
+        file_path,
+        mimetype=mime_type,
+        as_attachment=True,
+        download_name=filename,
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
