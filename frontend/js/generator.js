@@ -20,6 +20,7 @@
     const mcqInput = document.getElementById("config-mcq");
     const shortInput = document.getElementById("config-short");
     const longInput = document.getElementById("config-long");
+    const targetA4PagesSelect = document.getElementById("config-target-a4-pages");
     const instructionsInput = document.getElementById("config-instructions");
 
     const genTemplateSelect = document.getElementById("gen-template-select");
@@ -477,6 +478,8 @@
         const mcqCount = parseWholeNumber(mcqInput.value);
         const shortCount = parseWholeNumber(shortInput.value);
         const longCount = parseWholeNumber(longInput.value);
+        const rawTargetPages = targetA4PagesSelect ? targetA4PagesSelect.value : "";
+        const targetA4Pages = rawTargetPages ? parseWholeNumber(rawTargetPages) : null;
         const instructions = instructionsInput.value.trim();
 
         if (!classId || classId <= 0) errors.class_id = "Please select a class.";
@@ -538,6 +541,7 @@
             mcq_count: mcqCount,
             short_question_count: shortCount,
             long_question_count: longCount,
+            target_a4_pages: targetA4Pages,
             instructions,
         };
     }
@@ -717,6 +721,9 @@
         const customInstr = genCustomInstructionsInput ? String(genCustomInstructionsInput.value || "").trim() : "";
         if (customInstr) {
             payload.custom_instructions = customInstr;
+        }
+        if (targetA4PagesSelect) {
+            payload.target_a4_pages = targetA4PagesSelect.value ? Number(targetA4PagesSelect.value) : null;
         }
 
         const rawDistance = String(genMaxDistanceInput.value || "").trim();
@@ -1014,6 +1021,10 @@
                 `${config.mcq_count} MCQs, ${config.short_question_count} Short, ${config.long_question_count} Long`,
             ],
             [
+                "Number of A4 Pages",
+                config.target_a4_pages ? `${config.target_a4_pages} A4 page(s)` : "Automatic Pagination",
+            ],
+            [
                 "Associated Template",
                 config.template_name
                     ? `${config.template_name} (v${config.template_version_number || 1})`
@@ -1041,6 +1052,10 @@
         }
         if (genCustomInstructionsInput && config.custom_instructions !== undefined) {
             genCustomInstructionsInput.value = config.custom_instructions || "";
+        }
+        if (targetA4PagesSelect) {
+            targetA4PagesSelect.value =
+                config.target_a4_pages != null ? String(config.target_a4_pages) : "";
         }
         preselectedChapterIds = Array.isArray(config.selected_chapter_ids) ? config.selected_chapter_ids : [];
         if (genSaveTemplateLinkBtn) {
@@ -1192,6 +1207,9 @@
         if (customInstr) {
             payload.custom_instructions = customInstr;
         }
+        if (targetA4PagesSelect) {
+            payload.target_a4_pages = targetA4PagesSelect.value ? Number(targetA4PagesSelect.value) : null;
+        }
 
         submitBtn.disabled = true;
         submitBtn.textContent = "Saving Configuration...";
@@ -1268,6 +1286,7 @@
         subjectHint.textContent = "Subjects load dynamically for the selected class.";
         genAllowSuppCheckbox.checked = false;
         if (genCustomInstructionsInput) genCustomInstructionsInput.value = "";
+        if (targetA4PagesSelect) targetA4PagesSelect.value = "";
         updateSupplementaryWarningVisibility();
         updateMarksPreview();
         renderScopeReadinessAndChapters(null);

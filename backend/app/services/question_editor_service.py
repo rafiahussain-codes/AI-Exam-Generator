@@ -20,7 +20,11 @@ from app.services.llm_service import (
     extract_json_from_llm_text,
     get_llm_provider_from_config,
 )
-from app.services.paper_history_service import create_paper_revision, get_paper
+from app.services.paper_history_service import (
+    create_paper_revision,
+    get_paper,
+    validate_target_a4_pages,
+)
 from app.services.subject_config_service import get_subject_configuration
 from app.services.syllabus_retrieval_service import retrieve_syllabus_aware_context
 from app.services.token_budget_service import TokenUsageLedger, save_generation_usage
@@ -1141,17 +1145,23 @@ def update_paper_structure(
         questions = paper["questions"]
 
     _renumber_questions(questions, answer_key)
-    note = str(payload.get("change_note") or "Updated paper details / structure").strip()[:300]
+    rev_payload: dict[str, Any] = {
+        "paper": paper,
+        "answer_key": answer_key,
+        "change_source": "manual_edit",
+        "change_note": str(payload.get("change_note") or "Updated paper details / structure").strip()[:300],
+        "title": new_title,
+    }
+    if "target_a4_pages" in payload:
+        parsed_pages = validate_target_a4_pages(
+            payload["target_a4_pages"], "target_a4_pages"
+        )
+        paper["target_a4_pages"] = parsed_pages
+        rev_payload["target_a4_pages"] = parsed_pages
 
     return create_paper_revision(
         conn,
         paper_id,
-        {
-            "paper": paper,
-            "answer_key": answer_key,
-            "change_source": "manual_edit",
-            "change_note": note,
-            "title": new_title,
-        },
+        rev_payload,
         expected_revision_number=payload.get("expected_revision_number"),
     )

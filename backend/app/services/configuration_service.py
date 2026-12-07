@@ -40,6 +40,7 @@ _CONFIGURATION_SELECT_SQL = """
         pc.selected_chapter_ids,
         pc.template_id,
         pc.template_version_number,
+        pc.target_a4_pages,
         pt.name AS template_name,
         pt.is_system AS template_is_system,
         pc.status,
@@ -62,6 +63,9 @@ def _serialize_configuration_row(row: sqlite3.Row) -> dict[str, Any]:
         item["selected_chapter_ids"] = json.loads(raw_chapters)
     except (TypeError, json.JSONDecodeError):
         item["selected_chapter_ids"] = []
+    item["target_a4_pages"] = (
+        int(item["target_a4_pages"]) if item.get("target_a4_pages") is not None else None
+    )
     return item
 
 
@@ -266,6 +270,16 @@ def create_paper_configuration(
             except (NotFoundError, ValidationError) as exc:
                 errors["template_id"] = exc.message
 
+    target_a4_pages: int | None = None
+    raw_target_pages = payload.get("target_a4_pages")
+    if raw_target_pages is not None:
+        if isinstance(raw_target_pages, str) or isinstance(raw_target_pages, bool) or not isinstance(raw_target_pages, int):
+            errors["target_a4_pages"] = "target_a4_pages must be null (Automatic Pagination) or an integer between 1 and 6."
+        elif raw_target_pages < 1 or raw_target_pages > 6:
+            errors["target_a4_pages"] = "target_a4_pages must be between 1 and 6."
+        else:
+            target_a4_pages = int(raw_target_pages)
+
     if errors:
         raise ValidationError(
             "Invalid examination paper configuration.",
@@ -292,9 +306,10 @@ def create_paper_configuration(
             selected_chapter_ids,
             template_id,
             template_version_number,
+            target_a4_pages,
             status
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft');
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft');
         """,
         (
             title,
@@ -314,6 +329,7 @@ def create_paper_configuration(
             json.dumps(selected_chapter_ids),
             template_id,
             template_version_number,
+            target_a4_pages,
         ),
     )
     conn.commit()

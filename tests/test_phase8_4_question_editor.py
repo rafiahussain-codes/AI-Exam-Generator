@@ -234,7 +234,7 @@ class Phase84Migration009UnitTestCase(unittest.TestCase):
             initialize_database(db_path)
 
             with db_session(db_path) as v9_conn:
-                self.assertEqual(get_schema_version(v9_conn), 9)
+                self.assertGreaterEqual(get_schema_version(v9_conn), 9)
                 self.assertEqual(v9_conn.execute("PRAGMA foreign_key_check;").fetchall(), [])
                 rev_row = v9_conn.execute(
                     "SELECT * FROM paper_revisions WHERE paper_id = ?;", (created["id"],)

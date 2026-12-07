@@ -20,7 +20,10 @@ from app.services.exam_generation_service import (
 )
 from app.services.exceptions import ApiError, LLMError, ValidationError
 from app.services.llm_service import get_llm_provider_from_config
-from app.services.paper_history_service import create_generated_paper_record
+from app.services.paper_history_service import (
+    create_generated_paper_record,
+    validate_target_a4_pages,
+)
 from app.services.template_service import validate_selected_template
 from app.services.token_budget_service import save_usage_summary
 
@@ -42,6 +45,7 @@ ALLOWED_GENERATE_FIELDS: frozenset[str] = frozenset(
         "max_validation_retries",
         "temperature",
         "max_output_tokens",
+        "target_a4_pages",
     }
 )
 
@@ -64,6 +68,7 @@ ALLOWED_OVERRIDE_FIELDS: frozenset[str] = frozenset(
         "instructions",
         "custom_instructions",
         "examination_title",
+        "target_a4_pages",
     }
 )
 
@@ -275,6 +280,21 @@ def parse_exam_generation_request(
             else:
                 custom_instructions = cleaned_ci
 
+    has_target_a4_pages = "target_a4_pages" in payload or (
+        isinstance(overrides, Mapping) and "target_a4_pages" in overrides
+    )
+    target_a4_pages: int | None = None
+    if has_target_a4_pages:
+        raw_pages_val = (
+            overrides.get("target_a4_pages")
+            if isinstance(overrides, Mapping) and "target_a4_pages" in overrides
+            else payload.get("target_a4_pages")
+        )
+        try:
+            target_a4_pages = validate_target_a4_pages(raw_pages_val, "target_a4_pages")
+        except ValidationError as exc:
+            errors["target_a4_pages"] = exc.message
+
     if errors:
         raise ValidationError(
             "Invalid paper generation request payload: "
@@ -313,6 +333,8 @@ def parse_exam_generation_request(
         "max_validation_retries": 1 if max_validation_retries is None else max_validation_retries,
         "temperature": temperature,
         "max_output_tokens": max_output_tokens,
+        "has_target_a4_pages": has_target_a4_pages,
+        "target_a4_pages": target_a4_pages,
     }
 
 
@@ -621,6 +643,12 @@ def generate_exam_paper_api(
     student_paper, answer_key = split_student_paper_and_answer_key(result.validated_data)
     serialized_bp = serialize_blueprint(result.blueprint)
     saved_fields = result.blueprint.saved_configuration_fields or {}
+    eff_target_a4_pages = (
+        parsed["target_a4_pages"]
+        if parsed.get("has_target_a4_pages")
+        else saved_fields.get("target_a4_pages")
+    )
+    student_paper["target_a4_pages"] = eff_target_a4_pages
 
     try:
         persisted_paper = create_generated_paper_record(
@@ -642,6 +670,7 @@ def generate_exam_paper_api(
                 int(selected_template["current_version"]) if selected_template else None
             ),
             academic_session=saved_fields.get("academic_session"),
+            target_a4_pages=eff_target_a4_pages,
             blueprint=serialized_bp,
         )
     except Exception as exc:

@@ -587,6 +587,63 @@ def _migration_009_phase8_editor_proposals_and_change_sources(conn: sqlite3.Conn
     )
 
 
+def _migration_010_phase9_export_and_page_count(conn: sqlite3.Connection) -> None:
+    """Add target_a4_pages setting columns and paper_exports metadata table idempotently."""
+    cfg_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(paper_configurations);").fetchall()
+    }
+    if "target_a4_pages" not in cfg_cols:
+        conn.execute(
+            """
+            ALTER TABLE paper_configurations
+            ADD COLUMN target_a4_pages INTEGER DEFAULT NULL
+            CHECK (target_a4_pages IS NULL OR (target_a4_pages BETWEEN 1 AND 6));
+            """
+        )
+
+    gp_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(generated_papers);").fetchall()
+    }
+    if "target_a4_pages" not in gp_cols:
+        conn.execute(
+            """
+            ALTER TABLE generated_papers
+            ADD COLUMN target_a4_pages INTEGER DEFAULT NULL
+            CHECK (target_a4_pages IS NULL OR (target_a4_pages BETWEEN 1 AND 6));
+            """
+        )
+
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS paper_exports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            export_uid TEXT NOT NULL UNIQUE,
+            paper_id INTEGER NOT NULL REFERENCES generated_papers(id) ON DELETE CASCADE,
+            revision_number INTEGER NOT NULL CHECK (revision_number >= 1),
+            document_type TEXT NOT NULL CHECK (document_type IN ('student_paper', 'answer_key')),
+            format TEXT NOT NULL CHECK (format IN ('docx', 'pdf')),
+            filename TEXT NOT NULL,
+            mime_type TEXT NOT NULL,
+            file_size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (file_size_bytes >= 0),
+            requested_a4_pages INTEGER CHECK (
+                requested_a4_pages IS NULL OR (requested_a4_pages BETWEEN 1 AND 6)
+            ),
+            actual_page_count INTEGER CHECK (
+                actual_page_count IS NULL OR actual_page_count >= 1
+            ),
+            page_count_verified INTEGER NOT NULL DEFAULT 0 CHECK (page_count_verified IN (0, 1)),
+            pagination_warning TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_paper_exports_paper_rev
+            ON paper_exports(paper_id, revision_number DESC, created_at DESC);
+        """
+    )
+
+
 MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (1, "phase3_initial_schema", _migration_001_phase3_initial_schema),
     (2, "phase4_document_management", _migration_002_phase4_document_management),
@@ -597,6 +654,7 @@ MIGRATIONS: list[tuple[int, str, MigrationFn]] = [
     (7, "phase8_subject_configuration", _migration_007_phase8_subject_configuration),
     (8, "phase8_paper_persistence_and_revisions", _migration_008_phase8_paper_persistence_and_revisions),
     (9, "phase8_editor_proposals_and_change_sources", _migration_009_phase8_editor_proposals_and_change_sources),
+    (10, "phase9_export_and_page_count", _migration_010_phase9_export_and_page_count),
 ]
 
 

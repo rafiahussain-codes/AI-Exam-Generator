@@ -379,6 +379,21 @@
                                     />
                                     <span class="field-error" data-error-for="long_question_count"></span>
                                 </div>
+
+                                <div class="form-field">
+                                    <label for="config-target-a4-pages">Number of A4 Pages</label>
+                                    <select id="config-target-a4-pages" name="target_a4_pages">
+                                        <option value="">Automatic Pagination</option>
+                                        <option value="1">1 A4 page</option>
+                                        <option value="2">2 A4 pages</option>
+                                        <option value="3">3 A4 pages</option>
+                                        <option value="4">4 A4 pages</option>
+                                        <option value="5">5 A4 pages</option>
+                                        <option value="6">6 A4 pages</option>
+                                    </select>
+                                    <span class="field-hint">Target A4 page count for the exported student paper (non-destructive formatting fit).</span>
+                                    <span class="field-error" data-error-for="target_a4_pages"></span>
+                                </div>
                             </div>
 
                             <span class="field-error" data-error-for="question_counts"></span>
@@ -1485,6 +1500,18 @@
                                             <input type="text" id="edit-paper-title-input" maxlength="200" required />
                                         </div>
                                         <div class="form-field">
+                                            <label for="edit-paper-a4-pages">Number of A4 Pages</label>
+                                            <select id="edit-paper-a4-pages" name="target_a4_pages">
+                                                <option value="">Automatic Pagination</option>
+                                                <option value="1">1 A4 page</option>
+                                                <option value="2">2 A4 pages</option>
+                                                <option value="3">3 A4 pages</option>
+                                                <option value="4">4 A4 pages</option>
+                                                <option value="5">5 A4 pages</option>
+                                                <option value="6">6 A4 pages</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field form-field-wide">
                                             <label for="edit-paper-instructions-input">General Instructions</label>
                                             <input type="text" id="edit-paper-instructions-input" maxlength="500" placeholder="Optional general instructions shown on student paper" />
                                         </div>

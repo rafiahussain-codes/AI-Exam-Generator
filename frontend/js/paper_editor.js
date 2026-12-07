@@ -47,6 +47,7 @@
     const marksSummaryEl = document.getElementById("editor-marks-summary");
     const detailsForm = document.getElementById("editor-details-form");
     const paperTitleInput = document.getElementById("edit-paper-title-input");
+    const paperA4PagesSel = document.getElementById("edit-paper-a4-pages");
     const paperInstrInput = document.getElementById("edit-paper-instructions-input");
     const saveDetailsBtn = document.getElementById("editor-save-details-btn");
     const sectionsListEl = document.getElementById("editor-sections-list");
@@ -378,6 +379,13 @@
         const paper = activePaper.paper;
         paperTitleInput.value = paper.examination_title || activePaper.title || "";
         paperInstrInput.value = paper.general_instructions || paper.instructions || "";
+        if (paperA4PagesSel) {
+            const rawPages =
+                activePaper.target_a4_pages !== undefined && activePaper.target_a4_pages !== null
+                    ? activePaper.target_a4_pages
+                    : paper.target_a4_pages;
+            paperA4PagesSel.value = rawPages != null ? String(rawPages) : "";
+        }
 
         const sections = Array.isArray(paper.sections) ? paper.sections : [];
         const secSum = sections.reduce((acc, s) => acc + Number(s.section_marks || 0), 0);
@@ -997,11 +1005,14 @@
         }
         saveDetailsBtn.disabled = true;
         try {
+            const selectedPages =
+                paperA4PagesSel && paperA4PagesSel.value ? Number(paperA4PagesSel.value) : null;
             const res = await api.updatePaperStructure(activePaper.id, {
                 expected_revision_number: activePaper.current_revision_number,
                 title: newTitle,
                 general_instructions: paperInstrInput.value.trim(),
-                change_note: "Updated paper title and general instructions",
+                target_a4_pages: selectedPages,
+                change_note: "Updated paper title, instructions, and A4 page count",
             });
             applyLoadedPaper(res.data);
             await loadPaperDropdown(activePaper.id);

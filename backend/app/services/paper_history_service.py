@@ -75,6 +75,30 @@ def _validate_optional_positive_int(value: Any, field_name: str) -> int | None:
     return _validate_positive_int(value, field_name)
 
 
+def _table_has_column(
+    conn: sqlite3.Connection, table_name: str, column_name: str
+) -> bool:
+    cols = {
+        row["name"]
+        for row in conn.execute(f"PRAGMA table_info({table_name});").fetchall()
+    }
+    return column_name in cols
+
+
+def validate_target_a4_pages(
+    value: Any, field_name: str = "target_a4_pages"
+) -> int | None:
+    """Validate optional A4 page count target (None for automatic pagination, or integer 1..6)."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1 or value > 6:
+        raise ValidationError(
+            f"{field_name} must be null (Automatic Pagination) or an integer between 1 and 6.",
+            details={field_name: "Select Automatic Pagination or 1 to 6 A4 pages."},
+        )
+    return int(value)
+
+
 def _validate_student_paper_json(raw_paper: Any) -> dict[str, Any]:
     """Validate student paper object and enforce strict isolation from answer keys."""
     if isinstance(raw_paper, str):
@@ -247,6 +271,11 @@ def _serialize_paper_metadata(row: sqlite3.Row) -> dict[str, Any]:
         "academic_session": data.get("academic_session") or "",
         "total_marks": int(data["total_marks"]),
         "time_allowed": int(data["time_allowed"]),
+        "target_a4_pages": (
+            int(data["target_a4_pages"])
+            if data.get("target_a4_pages") is not None
+            else None
+        ),
         "current_revision_number": int(data["current_revision_number"]),
         "status": data["status"],
         "is_export_ready": bool(data["is_export_ready"]),
@@ -271,7 +300,13 @@ def _serialize_revision_row(
         "created_at": data["created_at"],
     }
     if include_content:
-        item["paper"] = _safe_json_loads(data.get("paper_json"), {})
+        paper_obj = _safe_json_loads(data.get("paper_json"), {})
+        item["paper"] = paper_obj
+        item["target_a4_pages"] = (
+            int(paper_obj["target_a4_pages"])
+            if isinstance(paper_obj, dict) and paper_obj.get("target_a4_pages") is not None
+            else None
+        )
         item["answer_key"] = _safe_json_loads(data.get("answer_key_json"), [])
         item["blueprint"] = _safe_json_loads(data.get("blueprint_json"), None)
         item["validation_report"] = _safe_json_loads(
@@ -359,6 +394,7 @@ def create_generated_paper_record(
     template_id: int | None = None,
     template_version_number: int | None = None,
     academic_session: str | None = None,
+    target_a4_pages: int | None = None,
     blueprint: Any = None,
     validation_report: Any = None,
     acknowledged_warning_ids: Any = None,
@@ -403,6 +439,13 @@ def create_generated_paper_record(
         template_version_number, "template_version_number"
     )
     clean_session = _resolve_default_session(conn, academic_session)
+    raw_pages = (
+        target_a4_pages
+        if target_a4_pages is not None
+        else clean_paper.get("target_a4_pages")
+    )
+    clean_target_a4_pages = validate_target_a4_pages(raw_pages, "target_a4_pages")
+    clean_paper["target_a4_pages"] = clean_target_a4_pages
     clean_note = str(change_note or "Initial AI-generated examination paper").strip()[:300]
     paper_uid = f"pap_{uuid.uuid4().hex}"
 
@@ -417,46 +460,91 @@ def create_generated_paper_record(
     ack_json_str = json.dumps(clean_warning_ids)
 
     with _write_transaction(conn):
-        cursor = conn.execute(
-            """
-            INSERT INTO generated_papers (
-                paper_uid,
-                generation_id,
-                configuration_id,
-                class_id,
-                subject_id,
-                curriculum_id,
-                examination_pattern_id,
-                template_id,
-                template_version_number,
-                title,
-                academic_session,
-                total_marks,
-                time_allowed,
-                current_revision_number,
-                status,
-                is_export_ready
+        has_target_col = _table_has_column(conn, "generated_papers", "target_a4_pages")
+        if has_target_col:
+            cursor = conn.execute(
+                """
+                INSERT INTO generated_papers (
+                    paper_uid,
+                    generation_id,
+                    configuration_id,
+                    class_id,
+                    subject_id,
+                    curriculum_id,
+                    examination_pattern_id,
+                    template_id,
+                    template_version_number,
+                    title,
+                    academic_session,
+                    total_marks,
+                    time_allowed,
+                    target_a4_pages,
+                    current_revision_number,
+                    status,
+                    is_export_ready
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?);
+                """,
+                (
+                    paper_uid,
+                    generation_id,
+                    clean_config_id,
+                    clean_class_id,
+                    clean_subject_id,
+                    clean_curriculum_id,
+                    clean_pattern_id,
+                    clean_template_id,
+                    clean_tpl_ver,
+                    clean_title[:200],
+                    clean_session,
+                    clean_marks,
+                    clean_time,
+                    clean_target_a4_pages,
+                    clean_status,
+                    1 if is_export_ready else 0,
+                ),
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?);
-            """,
-            (
-                paper_uid,
-                generation_id,
-                clean_config_id,
-                clean_class_id,
-                clean_subject_id,
-                clean_curriculum_id,
-                clean_pattern_id,
-                clean_template_id,
-                clean_tpl_ver,
-                clean_title[:200],
-                clean_session,
-                clean_marks,
-                clean_time,
-                clean_status,
-                1 if is_export_ready else 0,
-            ),
-        )
+        else:
+            cursor = conn.execute(
+                """
+                INSERT INTO generated_papers (
+                    paper_uid,
+                    generation_id,
+                    configuration_id,
+                    class_id,
+                    subject_id,
+                    curriculum_id,
+                    examination_pattern_id,
+                    template_id,
+                    template_version_number,
+                    title,
+                    academic_session,
+                    total_marks,
+                    time_allowed,
+                    current_revision_number,
+                    status,
+                    is_export_ready
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?);
+                """,
+                (
+                    paper_uid,
+                    generation_id,
+                    clean_config_id,
+                    clean_class_id,
+                    clean_subject_id,
+                    clean_curriculum_id,
+                    clean_pattern_id,
+                    clean_template_id,
+                    clean_tpl_ver,
+                    clean_title[:200],
+                    clean_session,
+                    clean_marks,
+                    clean_time,
+                    clean_status,
+                    1 if is_export_ready else 0,
+                ),
+            )
         paper_id = int(cursor.lastrowid)
         conn.execute(
             """
@@ -852,6 +940,13 @@ def create_paper_revision(
     if "time_allowed" in payload and payload["time_allowed"] is not None:
         new_time_allowed = _validate_positive_int(payload["time_allowed"], "time_allowed")
 
+    has_target_pages = "target_a4_pages" in payload
+    requested_target_pages = (
+        validate_target_a4_pages(payload["target_a4_pages"], "target_a4_pages")
+        if has_target_pages
+        else None
+    )
+
     with _write_transaction(conn):
         paper_row = conn.execute(
             "SELECT * FROM generated_papers WHERE id = ?;",
@@ -917,6 +1012,16 @@ def create_paper_revision(
             if new_time_allowed is not None
             else int(paper_row["time_allowed"])
         )
+        if has_target_pages:
+            final_target_a4_pages = requested_target_pages
+        elif "target_a4_pages" in clean_paper:
+            final_target_a4_pages = validate_target_a4_pages(
+                clean_paper.get("target_a4_pages"), "target_a4_pages"
+            )
+        else:
+            raw_gp_pages = paper_row["target_a4_pages"] if "target_a4_pages" in paper_row.keys() else None
+            final_target_a4_pages = int(raw_gp_pages) if raw_gp_pages is not None else None
+        clean_paper["target_a4_pages"] = final_target_a4_pages
 
         subject_cfg = None
         if paper_row["subject_id"] is not None:
@@ -997,28 +1102,54 @@ def create_paper_revision(
         final_status = readiness["paper_status"]
         final_export_ready = 1 if readiness["is_export_ready"] else 0
 
-        conn.execute(
-            """
-            UPDATE generated_papers
-            SET current_revision_number = ?,
-                status = ?,
-                is_export_ready = ?,
-                title = ?,
-                total_marks = ?,
-                time_allowed = ?,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?;
-            """,
-            (
-                next_rev,
-                final_status,
-                final_export_ready,
-                final_title,
-                final_marks,
-                final_time,
-                paper_id,
-            ),
-        )
+        if _table_has_column(conn, "generated_papers", "target_a4_pages"):
+            conn.execute(
+                """
+                UPDATE generated_papers
+                SET current_revision_number = ?,
+                    status = ?,
+                    is_export_ready = ?,
+                    title = ?,
+                    total_marks = ?,
+                    time_allowed = ?,
+                    target_a4_pages = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?;
+                """,
+                (
+                    next_rev,
+                    final_status,
+                    final_export_ready,
+                    final_title,
+                    final_marks,
+                    final_time,
+                    final_target_a4_pages,
+                    paper_id,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE generated_papers
+                SET current_revision_number = ?,
+                    status = ?,
+                    is_export_ready = ?,
+                    title = ?,
+                    total_marks = ?,
+                    time_allowed = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?;
+                """,
+                (
+                    next_rev,
+                    final_status,
+                    final_export_ready,
+                    final_title,
+                    final_marks,
+                    final_time,
+                    paper_id,
+                ),
+            )
 
     return get_paper(conn, paper_id)
 
@@ -1120,22 +1251,49 @@ def restore_paper_revision(
                 source_rev["acknowledged_warning_ids_json"],
             ),
         )
-        conn.execute(
-            """
-            UPDATE generated_papers
-            SET current_revision_number = ?,
-                status = ?,
-                is_export_ready = ?,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?;
-            """,
-            (
-                next_rev,
-                readiness["paper_status"],
-                1 if readiness["is_export_ready"] else 0,
-                paper_id,
-            ),
+        restored_paper_obj = _safe_json_loads(source_rev["paper_json"], {})
+        restored_target_a4_pages = (
+            validate_target_a4_pages(restored_paper_obj.get("target_a4_pages"), "target_a4_pages")
+            if isinstance(restored_paper_obj, Mapping)
+            and "target_a4_pages" in restored_paper_obj
+            else None
         )
+        if _table_has_column(conn, "generated_papers", "target_a4_pages"):
+            conn.execute(
+                """
+                UPDATE generated_papers
+                SET current_revision_number = ?,
+                    status = ?,
+                    is_export_ready = ?,
+                    target_a4_pages = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?;
+                """,
+                (
+                    next_rev,
+                    readiness["paper_status"],
+                    1 if readiness["is_export_ready"] else 0,
+                    restored_target_a4_pages,
+                    paper_id,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE generated_papers
+                SET current_revision_number = ?,
+                    status = ?,
+                    is_export_ready = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?;
+                """,
+                (
+                    next_rev,
+                    readiness["paper_status"],
+                    1 if readiness["is_export_ready"] else 0,
+                    paper_id,
+                ),
+            )
 
     return get_paper(conn, paper_id)
 
